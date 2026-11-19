@@ -1,0 +1,139 @@
+"""Recherche de prix (lancé en processus détaché par api.py, via scrapling-python).
+Usage: worker.py ETAT_DIR ID "requête". Écrit ETAT_DIR/search-ID.json (atomique)."""
+import html, json, re, sys, time, urllib.parse
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent))
+from prix_common import clean, clean_query, flag, safe_url, write_private  # noqa: E402
+
+if len(sys.argv) != 4 or not re.fullmatch(r"\d{1,40}", sys.argv[2]) or not Path(sys.argv[1]).is_dir():
+    sys.exit("usage: worker.py ETAT_DIR ID requête")
+state, sid, query = Path(sys.argv[1]), sys.argv[2], clean_query(sys.argv[3])
+MAX_BODY = 3_000_000  # octets de page analysés au plus
+out = state / f"search-{sid}.json"
+res = {"id": sid, "query": query, "status": "running", "started": time.time(), "sources": {}, "offers": []}
+
+
+def save():
+    write_private(out, res)
+
+
+def txt(s):
+    return html.unescape(re.sub(r"<[^>]+>", "", s or "")).strip()
+
+
+def price(s):
+    m = re.search(r"((?<![\d.,])(?:\d{1,3}(?:[\s\u202f\u00a0.]\d{3})+|\d+)(?:,\d{1,2})?)\s*\u20ac", s or "")
+    if not m:
+        return None
+    raw = re.sub(r"[\s\u202f\u00a0]", "", m.group(1))
+    if "," in raw:
+        raw = raw.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+", raw):  # « 1.299 » = milliers
+        raw = raw.replace(".", "")
+    try:
+        return float(raw)
+    except ValueError:
+        return None
+
+
+
+def bing_shop(Fetcher, q):
+    offers = []
+    for first in (0, 36):
+        url = "https://www.bing.com/shop?" + urllib.parse.urlencode({"q": q, "cc": "fr", "first": first or ""})
+        page = Fetcher.get(url, timeout=20)
+        body = (page.body.decode("utf-8", "ignore") if isinstance(page.body, bytes) else str(page.body))[:MAX_BODY]
+        if page.status != 200 or ("br-item" not in body and re.search(r"captcha|unusual traffic|robot", body, re.I)):
+            raise RuntimeError(f"Bing a refusé la requête (HTTP {page.status})")
+        for it in re.split(r'<li class="br-item', body)[1:]:
+            t = re.search(r'alt="([^"]+)"', it) or re.search(r'class="br-title[^"]*"[^>]*>(.*?)</', it, re.S)
+            p = re.search(r'class="br-price[^"]*"[^>]*>(.*?)</', it, re.S)
+            s = re.search(r'class="[^"]*\bbr-seller"[^>]*>(.*?)</div>', it, re.S)
+            l = re.search(r'href="(https?://www\.bing\.com/ck/[^"]+)"', it)
+            pr = price(txt(p.group(1)) if p else "")
+            if not (t and pr):
+                continue
+            offers.append({"title": txt(t.group(1)), "price": pr, "seller": txt(s.group(1)) if s else "",
+                           "url": html.unescape(l.group(1)) if l else "", "source": "Bing Shopping"})
+    return offers
+
+
+def _stealth(url):
+    from scrapling.fetchers import StealthyFetcher
+    p = StealthyFetcher.fetch(url, headless=True, timeout=40000, network_idle=False)
+    if p.status != 200:
+        raise RuntimeError(f"HTTP {p.status}")
+    return p
+
+
+def cdiscount(Fetcher, q):
+    p = _stealth("https://www.cdiscount.com/search/10/" + urllib.parse.quote_plus(q) + ".html")
+    offers = []
+    for w in p.css('[data-e2e="offer-wrapper"]')[:30]:
+        t, pr = w.css('[data-e2e="lplr-title"]'), w.css('[data-e2e="lplr-price"]')
+        href = w.css("a::attr(href)").get() or ""
+        if not (t and pr and price(pr[0].get_all_text())):
+            continue
+        full = w.get_all_text()
+        link = ("https:" + href if href.startswith("//") else href).split("#")[0]
+        m = re.search(r"Vendu par\s*([^\n•]+)", full)
+        offers.append({"title": txt(t[0].get_all_text()), "price": price(pr[0].get_all_text()),
+                       "seller": (m.group(1).strip() if m else "Cdiscount"),
+                       "shipping": 0.0 if "Livraison gratuite" in full else None,
+                       "url": link if link.startswith("https://") else "", "source": "Cdiscount"})
+    return offers
+
+
+def google_shop(Fetcher, q):
+    p = _stealth("https://www.google.com/search?" + urllib.parse.urlencode({"q": q, "tbm": "shop", "hl": "fr", "gl": "fr"}))
+    offers = []
+    for c in p.css("[data-cid]")[:40]:
+        lines = [l.strip() for l in c.get_all_text().split("\n") if l.strip()]
+        pi = next((i for i, l in enumerate(lines) if price(l) and "€" in l), None)
+        if pi is None or pi == 0:
+            continue
+        seller = next((l for l in lines[pi + 1:] if not re.search(r"plus de prix|^et plus|Retours|^\(|^[\d,]+$|€", l)), "")
+        offers.append({"title": lines[0], "price": price(lines[pi]), "seller": seller, "shipping": None,
+                       "url": "https://www.google.com/search?" + urllib.parse.urlencode({"q": lines[0], "tbm": "shop", "hl": "fr", "gl": "fr"}),
+                       "source": "Google Shopping"})
+    return offers
+
+
+def run():
+    from scrapling.fetchers import Fetcher
+    for name, fn in (("Bing Shopping", bing_shop), ("Cdiscount", cdiscount), ("Google Shopping", google_shop)):
+        try:
+            got = fn(Fetcher, query)
+            res["sources"][name] = {"ok": True, "count": len(got)}
+            res["offers"] += got[:80]
+        except Exception as e:  # une source en panne ne bloque pas les autres
+            res["sources"][name] = {"ok": False, "error": str(e)[:200]}
+        save()
+    seen, uniq = set(), []
+    for o in res["offers"]:
+        o["title"], o["seller"], o["url"] = clean(o.get("title"), 200), clean(o.get("seller"), 80), safe_url(o.get("url"))
+        if not o["title"] or not (0 < o["price"] < 100000):
+            continue
+        k = (o["title"].lower(), o["price"], o["seller"].lower())
+        if k not in seen:
+            seen.add(k)
+            uniq.append(o)
+    for o in uniq:
+        o.setdefault("shipping", None)
+        o["total"] = round(o["price"] + (o["shipping"] or 0), 2)
+    flag(uniq, query)
+    res["offers"] = sorted(uniq, key=lambda o: (o["total"], o["shipping"] is None))
+    res["status"] = "done"
+    res["finished"] = time.time()
+    save()
+    for f in state.glob("search-*.tmp"):  # restes d'un worker tué
+        if time.time() - f.stat().st_mtime > 600:
+            f.unlink(missing_ok=True)
+
+
+try:
+    run()
+except Exception as e:
+    res["status"], res["error"] = "error", str(e)[:300]
+    save()
