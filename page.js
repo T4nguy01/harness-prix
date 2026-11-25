@@ -1,4 +1,4 @@
-const SOURCES = ["Bing Shopping", "Cdiscount", "Google Shopping"];
+const SOURCES = ["Bing Shopping", "Cdiscount", "Google Shopping", "LDLC", "Rue du Commerce", "E.Leclerc", "Boulanger"];
 const PAGE = 30;
 const STORE = "prix.filters.v1";
 const WEBKEY = "prix.web.v1";
@@ -107,7 +107,7 @@ export function mount(el, ctx) {
           <div class="ui-row" style="gap:8px;flex-wrap:wrap;align-items:end">
             <label class="ui-field" style="flex:1 1 200px"><span class="ui-label" data-wlabel>${t("M'alerter sous (€)", "Alert me below (€)")}</span>
               <input class="ui-input" name="thr" type="number" inputmode="decimal" min="0.01" step="0.01" style="min-height:44px"></label>
-            <label class="ui-small" style="display:flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" name="web" checked> ${t("Chercher aussi sur le web (Claude, 1 fois par jour)", "Also search the web (Claude, once a day)")}</label>
+            <label class="ui-small" style="display:flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" name="web"> ${t("Chercher aussi sur le web (Claude, 1 fois par jour)", "Also search the web (Claude, once a day)")}</label>
             <button class="ui-btn px-btn">${t("Suivre", "Track")}</button>
             <button type="button" class="ui-btn ui-ghost px-btn" data-wcancel>${t("Annuler", "Cancel")}</button>
           </div>

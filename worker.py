@@ -100,9 +100,86 @@ def google_shop(Fetcher, q):
     return offers
 
 
+def _fetch(Fetcher, url):
+    page = Fetcher.get(url, timeout=20, impersonate="chrome")
+    if page.status != 200:
+        raise RuntimeError(f"HTTP {page.status}")
+    return page
+
+
+def _p2(s):
+    """Prix « 279€ 95 », « 19 € , 99 » ou « 247,31€ » -> float (le dernier prix du texte = prix actuel)."""
+    s = re.sub(r"\s+", " ", s or "")
+    m = re.findall(r"(\d[\d ]*)\s*(?:,|\.)\s*(\d{2})\s*\u20ac|(\d[\d ]*)\s*\u20ac\s*,?\s*(\d{2})\b|(\d[\d ]*)\s*\u20ac", s)
+    if not m:
+        return None
+    a, b, c, d, e = m[-1]
+    try:
+        return float(f"{(a or c or e).replace(' ', '')}.{b or d or '00'}")
+    except ValueError:
+        return None
+
+
+def _group(Fetcher, q, base, url, source):
+    """LDLC et Rue du Commerce (même gabarit .pdt-item)."""
+    offers = []
+    for c in _fetch(Fetcher, url).css(".pdt-item")[:40]:
+        t = c.css(".title-3")
+        pr = c.css(".price")
+        href = c.css("a::attr(href)").get() or ""
+        pv = _p2(pr[0].get_all_text()) if pr else None
+        nw = c.css(".new-price")
+        if nw:
+            pv = _p2(nw[0].get_all_text()) or pv
+        if t and pv:
+            offers.append({"title": txt(t[0].get_all_text()), "price": pv, "seller": source, "shipping": None,
+                           "url": base + href if href.startswith("/") else href, "source": source})
+    return offers
+
+
+def ldlc(Fetcher, q):
+    return _group(Fetcher, q, "https://www.ldlc.com", "https://www.ldlc.com/recherche/" + urllib.parse.quote(q) + "/", "LDLC")
+
+
+def rueducommerce(Fetcher, q):
+    return _group(Fetcher, q, "https://www.rueducommerce.fr", "https://www.rueducommerce.fr/recherche/" + urllib.parse.quote(q), "Rue du Commerce")
+
+
+def leclerc(Fetcher, q):
+    offers = []
+    for a in _fetch(Fetcher, "https://www.e.leclerc/recherche?q=" + urllib.parse.quote_plus(q)).css("article")[:40]:
+        h3, href = a.css("h3"), a.css("a::attr(href)").get() or ""
+        full = a.get_all_text()
+        m = re.search(r"Vendu par\s*(.+?)\s*$", re.sub(r"\s+", " ", full))
+        pv = _p2(re.sub(r"\d+\s*%", "", full))
+        if h3 and pv and href:
+            offers.append({"title": txt(h3[0].get_all_text()), "price": pv,
+                           "seller": (m.group(1)[:60] if m else "E.Leclerc"), "shipping": None,
+                           "url": "https://www.e.leclerc" + href if href.startswith("/") else href, "source": "E.Leclerc"})
+    return offers
+
+
+def boulanger(Fetcher, q):
+    offers = []
+    for a in _fetch(Fetcher, "https://www.boulanger.com/resultats?tr=" + urllib.parse.quote_plus(q)).css("article.product-list__product")[:40]:
+        pe = a.css("[data-product-price]")
+        link = a.css('a[href*="/ref/"]')
+        if not (pe and link):
+            continue
+        try:
+            pv = float(pe[0].attrib["data-product-price"])
+        except (KeyError, ValueError):
+            continue
+        title = re.sub(r"\s+", " ", txt(link[0].get_all_text()))
+        offers.append({"title": title, "price": pv, "seller": "Boulanger", "shipping": None,
+                       "url": "https://www.boulanger.com" + link[0].attrib.get("href", ""), "source": "Boulanger"})
+    return offers
+
+
 def run():
     from scrapling.fetchers import Fetcher
-    for name, fn in (("Bing Shopping", bing_shop), ("Cdiscount", cdiscount), ("Google Shopping", google_shop)):
+    for name, fn in (("Bing Shopping", bing_shop), ("Cdiscount", cdiscount), ("Google Shopping", google_shop),
+                     ("LDLC", ldlc), ("Rue du Commerce", rueducommerce), ("E.Leclerc", leclerc), ("Boulanger", boulanger)):
         try:
             got = fn(Fetcher, query)
             res["sources"][name] = {"ok": True, "count": len(got)}

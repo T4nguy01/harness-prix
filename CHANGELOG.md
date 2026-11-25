@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased (frontend)
+- Price watches share the 15/day paid-agent cap, no retry after a failed web run; web option off by default for new watches.
+- `prix-web` agent restricted to WebSearch, WebFetch and Write in its output folder (no Read).
+- README documents the Deep search button and the stealth scraping of Google Shopping / Cdiscount.
 - UI in French and English (follows the app language).
 - The paid web search checkbox is now off by default and remembered.
 - Offers with unknown shipping no longer win ties; the best-total card warns when shipping is unknown; median is computed on totals.
