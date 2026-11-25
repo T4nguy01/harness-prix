@@ -44,6 +44,7 @@ def flag(offers, q):
 # ---------------------------------------------------------------------------
 import json
 import os
+import time
 from urllib.parse import urlsplit
 
 MAX_JSON = 3_000_000  # octets: un fichier d'état plus gros est ignoré (anti-saturation mémoire)
@@ -123,3 +124,32 @@ def web_offers_from(out, q, name="Web (Claude)", direct_key=False):
         offers.append(offer)
     flag(offers, q)
     return offers
+
+
+def web_out_dir(state):
+    """Dossier où l'agent web dépose son fichier. Par défaut le dossier d'état; `settings.json` {"web_out": "/chemin"}
+    le déplace (agent en mode Protégé: il ne peut écrire que dans son propre dossier)."""
+    cfg = read_json(state / "settings.json", {})
+    p = cfg.get("web_out") if isinstance(cfg, dict) else None
+    if isinstance(p, str) and p.startswith("/"):
+        from pathlib import Path
+        d = Path(p)
+        if d.is_dir() and not d.is_symlink():
+            return d
+    return state
+
+
+MAX_WEB_PER_DAY = 15   # plafond commun (page + suivis) de recherches web par l'agent IA payant
+
+
+def web_quota_take(state):
+    """Compte une recherche web dans le plafond du jour (partagé entre la page et le cron des suivis).
+    Retourne False si le plafond est atteint."""
+    from pathlib import Path
+    f, day = Path(state) / "webquota.json", time.strftime("%Y%m%d")
+    q = read_json(f, {})
+    n = q.get("n", 0) if isinstance(q, dict) and q.get("day") == day and isinstance(q.get("n"), int) else 0
+    if n >= MAX_WEB_PER_DAY:
+        return False
+    write_private(f, {"day": day, "n": n + 1})
+    return True
