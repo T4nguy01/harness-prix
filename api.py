@@ -63,7 +63,7 @@ def _refused(d, sid):
             t = fh.read(400).decode("utf-8", "ignore").strip()
     except OSError:
         return ""
-    return t if t.lower().startswith("not started") else ""
+    return t if t.lower().startswith(("not started", "agent not found")) else ""
 
 
 def _merge_web(d, sid, r):

@@ -44,7 +44,7 @@ export function mount(el, ctx) {
           <input class="ui-input" id="px-q" name="q" autocomplete="off" enterkeyhint="search" placeholder="${t("Ex. Nintendo Switch 2, iPhone 16 128 Go…  ( / pour chercher )", "e.g. Nintendo Switch 2, iPhone 16 128 GB…  ( / to search )")}" style="flex:1;min-width:200px;min-height:44px">
           <button class="ui-btn px-btn" data-go style="min-height:44px">${t("Chercher", "Search")}</button>
         </div>
-        <label class="px-chk"><input type="checkbox" name="web"> ${t("Chercher aussi sur tout le web avec Claude (plus lent : 2 à 5 min, ~0,3-1 $)", "Also search the whole web with Claude (slower: 2 to 5 min, ~$0.3-1)")}</label>
+        <label class="px-chk"><input type="checkbox" name="web"> ${t("Chercher aussi sur le web avec l'agent Claude « prix-web » (facultatif, voir le README)", "Also search the web with the Claude agent « prix-web » (optional, see the README)")}</label>
         <div class="ui-row px-hist" data-hist style="flex-wrap:wrap;gap:6px;margin-top:10px" hidden></div>
       </form>
 
@@ -107,7 +107,7 @@ export function mount(el, ctx) {
           <div class="ui-row" style="gap:8px;flex-wrap:wrap;align-items:end">
             <label class="ui-field" style="flex:1 1 200px"><span class="ui-label" data-wlabel>${t("M'alerter sous (€)", "Alert me below (€)")}</span>
               <input class="ui-input" name="thr" type="number" inputmode="decimal" min="0.01" step="0.01" style="min-height:44px"></label>
-            <label class="ui-small" style="display:flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" name="web"> ${t("Chercher aussi sur le web (Claude, 1 fois par jour)", "Also search the web (Claude, once a day)")}</label>
+            <label class="ui-small" style="display:flex;gap:6px;align-items:center;min-height:44px"><input type="checkbox" name="web"> ${t("Chercher aussi sur le web (agent prix-web, 1 fois par jour)", "Also search the web (prix-web agent, once a day)")}</label>
             <button class="ui-btn px-btn">${t("Suivre", "Track")}</button>
             <button type="button" class="ui-btn ui-ghost px-btn" data-wcancel>${t("Annuler", "Cancel")}</button>
           </div>

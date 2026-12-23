@@ -42,7 +42,7 @@ def bing_shop(Fetcher, q):
     offers = []
     for first in (0, 36):
         url = "https://www.bing.com/shop?" + urllib.parse.urlencode({"q": q, "cc": "fr", "first": first or ""})
-        page = Fetcher.get(url, timeout=20)
+        page = _get(Fetcher, url)
         body = (page.body.decode("utf-8", "ignore") if isinstance(page.body, bytes) else str(page.body))[:MAX_BODY]
         if page.status != 200 or ("br-item" not in body and re.search(r"captcha|unusual traffic|robot", body, re.I)):
             raise RuntimeError(f"Bing a refusé la requête (HTTP {page.status})")
@@ -59,16 +59,8 @@ def bing_shop(Fetcher, q):
     return offers
 
 
-def _stealth(url):
-    from scrapling.fetchers import StealthyFetcher
-    p = StealthyFetcher.fetch(url, headless=True, timeout=40000, network_idle=False)
-    if p.status != 200:
-        raise RuntimeError(f"HTTP {p.status}")
-    return p
-
-
 def cdiscount(Fetcher, q):
-    p = _stealth("https://www.cdiscount.com/search/10/" + urllib.parse.quote_plus(q) + ".html")
+    p = _fetch(Fetcher, "https://www.cdiscount.com/search/10/" + urllib.parse.quote_plus(q) + ".html")
     offers = []
     for w in p.css('[data-e2e="offer-wrapper"]')[:30]:
         t, pr = w.css('[data-e2e="lplr-title"]'), w.css('[data-e2e="lplr-price"]')
@@ -86,7 +78,7 @@ def cdiscount(Fetcher, q):
 
 
 def google_shop(Fetcher, q):
-    p = _stealth("https://www.google.com/search?" + urllib.parse.urlencode({"q": q, "tbm": "shop", "hl": "fr", "gl": "fr"}))
+    p = _fetch(Fetcher, "https://www.google.com/search?" + urllib.parse.urlencode({"q": q, "tbm": "shop", "hl": "fr", "gl": "fr"}))
     offers = []
     for c in p.css("[data-cid]")[:40]:
         lines = [l.strip() for l in c.get_all_text().split("\n") if l.strip()]
@@ -100,8 +92,16 @@ def google_shop(Fetcher, q):
     return offers
 
 
+# Lecture normale: pas d'imitation de navigateur (ni empreinte TLS, ni en-têtes « furtifs »), User-Agent qui se nomme.
+UA = "Mozilla/5.0 (compatible; HarnessMeilleurPrix/0.2; +https://github.com/T4nguy01/harness-prix)"
+
+
+def _get(Fetcher, url):
+    return Fetcher.get(url, timeout=20, impersonate=None, stealthy_headers=False, headers={"User-Agent": UA})
+
+
 def _fetch(Fetcher, url):
-    page = Fetcher.get(url, timeout=20, impersonate="chrome")
+    page = _get(Fetcher, url)
     if page.status != 200:
         raise RuntimeError(f"HTTP {page.status}")
     return page

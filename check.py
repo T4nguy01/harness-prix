@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Vérifie les produits suivis (watches.json) et poste dans le fil de notifications quand le meilleur total
 passe sous le seuil ou baisse d'au moins 5 % depuis la dernière alerte. Lancé par le cron « Prix suivis ».
-Usage: check.py [--dry]   (sans IA, scrapling-python pour les sources)"""
-import fcntl, json, os, re, shutil, subprocess, sys, time
+Usage: check.py [--dry]   (sans IA, scrapling-python pour les sources).
+--dry: interroge les sites et affiche ce qui serait posté ; n'écrit rien, ne publie rien, ne lance aucun agent web, ne consomme aucun quota."""
+import fcntl, json, os, re, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -14,7 +15,7 @@ DRY = "--dry" in sys.argv
 
 
 PY = os.environ.get("PRIX_PYTHON") or shutil.which("scrapling-python") or "/usr/local/bin/scrapling-python"
-MAXXING, NICE = "/usr/local/bin/maxxing", "/usr/bin/nice"
+MAXXING, NICE = os.environ.get("PRIX_MAXXING", "/usr/local/bin/maxxing"), "/usr/bin/nice"  # PRIX_MAXXING: test uniquement
 read, write = read_json, write_private
 
 
@@ -68,12 +69,13 @@ def web_offers(w, res, job):
 def main():
     f = STATE / "watches.json"
     watches = read(f, [])
-    jobs = {w.get("id"): start_web(w) for w in watches}  # agents web en parallèle du scraping
+    # --dry: aucun agent web lancé, aucun quota consommé (seuls les sites sont interrogés, rien n'est écrit ni publié)
+    jobs = {} if DRY else {w.get("id"): start_web(w) for w in watches}  # agents web en parallèle du scraping
     for w in watches:
         sid = "9" + str(int(time.time() * 1000))
-        out = STATE / f"search-{sid}.json"
+        out = WORK / f"search-{sid}.json"
         try:
-            subprocess.run([NICE, "-n", "10", PY, str(HERE / "worker.py"), str(STATE), sid, w["query"]],
+            subprocess.run([NICE, "-n", "10", PY, str(HERE / "worker.py"), str(WORK), sid, w["query"]],
                            timeout=240, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             print("délai dépassé:", w["query"])
@@ -116,10 +118,18 @@ def main():
         write(f, [by.get(x["id"], x) for x in cur])  # garde les suivis ajoutés/supprimés pendant la vérification
 
 
-lock = open(STATE / ".check.lock", "w")  # un seul passage à la fois (le cron peut chevaucher)
-try:
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-except OSError:
-    print("déjà en cours")
-    sys.exit(0)
-main()
+if DRY:  # --dry n'écrit rien dans le dossier d'état : résultats temporaires, pas de verrou
+    WORK = Path(tempfile.mkdtemp(prefix="prix-dry-"))
+    try:
+        main()
+    finally:
+        shutil.rmtree(WORK, ignore_errors=True)
+else:
+    WORK = STATE
+    lock = open(STATE / ".check.lock", "w")  # un seul passage à la fois (le cron peut chevaucher)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("déjà en cours")
+        sys.exit(0)
+    main()
