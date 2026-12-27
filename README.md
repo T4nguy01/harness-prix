@@ -1,16 +1,9 @@
 # Best price for Harness Maxxing
 
-![Best price in Harness Maxxing](assets/banner.jpg)
-
 A Harness page with two tabs: current French deals, and a product sheet with the price recorded over time. No votes, no comments, no account.
 
 [Version française plus bas](#en-français).
 
-The screenshots below show version 0.2.0; they do not show the two tabs yet.
-
-![Desktop page, dark theme](assets/shot-page.jpg)
-
-![Phone layout, 390 px](assets/shot-mobile.jpg)
 
 ## What it does
 
