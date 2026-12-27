@@ -9,6 +9,11 @@ ACCESSORY = re.compile(r"\b(jeu|jeux|game|games|manette|chargeur|c[âa]ble|[ée]
 USED = re.compile(r"occasion|d['’]occasion|reconditionn|refurb|seconde main|comme neuf|[ée]tat (correct|bon|tr[èe]s bon)", re.I)
 
 
+# un « vendeur » qui n'est qu'un état du produit n'est pas un vendeur
+STATE_SELLER = re.compile(r"^(d['’]\s?)?(occasion|neuf|reconditionn[ée]?)e?s?$", re.I)
+LOT = re.compile(r"\blots?\s+(de\b|\d)|\bpack\s+de\s+\d", re.I)
+
+
 def condition(o):
     s = (o.get("seller", "") + " " + o["title"])
     if re.search(r"reconditionn|refurb", s, re.I):
@@ -24,7 +29,7 @@ def flag(offers, q):
     rel = sorted(o["price"] for o in offers if all(w in o["title"].lower() for w in words)) or sorted(o["price"] for o in offers)
     ref = rel[int(len(rel) * 0.75)] if rel else 0  # le produit principal est plutôt dans le haut de la fourchette
     for o in offers:
-        if o.get("seller", "").strip().lower() in ("occasion", "neuf", "reconditionné", "reconditionne"):
+        if STATE_SELLER.match(o.get("seller", "").strip()):
             o["condition_hint"], o["seller"] = o["seller"].strip().lower(), ""
         if "condition" not in o:
             o["condition"] = condition({**o, "seller": o.get("seller", "") + " " + o.get("condition_hint", "")})
@@ -34,16 +39,19 @@ def flag(offers, q):
             f.append("marketplace-bas-de-gamme")
         if (DEAL_TITLE.search(o["title"]) or ACCESSORY.search(o["title"])) and not (DEAL_TITLE.search(q) or ACCESSORY.search(q)):
             f.append("forfait-ou-accessoire")
+        if LOT.search(o["title"]) and not LOT.search(q):
+            f.append("lot")
         if ref and o["price"] < max(5.0, ref * 0.3):
             f.append("prix-anormal")
         o["flags"] = f
 
 
 # ---------------------------------------------------------------------------
-# Sécurité: nettoyage des données non fiables (web, agent), fichiers privés
+# Sécurité: nettoyage des données non fiables (web), fichiers privés
 # ---------------------------------------------------------------------------
 import json
 import os
+import sys
 import time
 from urllib.parse import urlsplit
 
@@ -90,6 +98,29 @@ def read_json(f, default):
         return default
 
 
+def load_watches(f, move=True):
+    """Suivis de watches.json. Fichier illisible ou mal formé : mis de côté (jamais écrasé) et liste vide.
+    move=False (--dry) : le fichier reste en place."""
+    if not f.exists() and not f.is_symlink():
+        return []
+    ws = read_json(f, None)
+    if isinstance(ws, list) and all(isinstance(w, dict) and isinstance(w.get("id"), str) and isinstance(w.get("query"), str)
+                                    and isinstance(w.get("threshold", 0), (int, float)) for w in ws):
+        return ws
+    if move:
+        aside = base = f.with_name(f"{f.name}.corrompu-{time.strftime('%Y%m%d')}")
+        n = 1
+        while aside.exists() or aside.is_symlink():  # ne pas écraser une mise de côté du même jour
+            n += 1
+            aside = base.with_name(f"{base.name}-{n}")
+        try:
+            f.rename(aside)
+        except FileNotFoundError:  # déjà mis de côté par un autre processus
+            return []
+    print(f"{f.name} illisible" + (f", mis de côté : {aside.name}" if move else ""), file=sys.stderr)
+    return []
+
+
 def write_private(f, data):
     """Écriture atomique en 0600 (le dossier d'état contient les recherches de l'utilisateur)."""
     tmp = f.with_name(f.name + f".{os.getpid()}.tmp")
@@ -99,57 +130,67 @@ def write_private(f, data):
     tmp.replace(f)
 
 
-def web_offers_from(out, q, name="Web (Claude)", direct_key=False):
-    """Normalise le fichier écrit par l'agent web (donnée non fiable) en offres propres et classées."""
-    offers = []
-    items = out.get("offers", []) if isinstance(out, dict) else []
-    for o in (items if isinstance(items, list) else [])[:60]:
-        if not isinstance(o, dict):
-            continue
-        try:
-            price = float(o["price"])
-            title = clean(o["title"], 200)
-        except (KeyError, TypeError, ValueError, OverflowError):
-            continue
-        if not title or not (0 < price < 100000):
-            continue
-        ship = o.get("shipping")
-        ship = float(ship) if isinstance(ship, (int, float)) and not isinstance(ship, bool) and 0 <= ship < 10000 else None
-        cond = o.get("condition") if o.get("condition") in ("neuf", "occasion", "reconditionné") else "neuf"
-        offer = {"title": title, "price": price, "shipping": ship, "total": round(price + (ship or 0), 2),
-                 "seller": clean(o.get("seller", ""), 80), "url": safe_url(o.get("url", "")),
-                 "source": name, "condition": cond}
-        if direct_key:
-            offer["direct"] = o.get("direct", True) is not False
-        offers.append(offer)
-    flag(offers, q)
-    return offers
+# ---------------------------------------------------------------------------
+# Sources, réglages, mise en forme des résultats
+# ---------------------------------------------------------------------------
+SOURCES = {"bing": "Bing Shopping", "cdiscount": "Cdiscount", "google": "Google Shopping", "ldlc": "LDLC",
+           "rueducommerce": "Rue du Commerce", "leclerc": "E.Leclerc", "boulanger": "Boulanger"}
 
 
-def web_out_dir(state):
-    """Dossier où l'agent web dépose son fichier. Par défaut le dossier d'état; `settings.json` {"web_out": "/chemin"}
-    le déplace (agent en mode Protégé: il ne peut écrire que dans son propre dossier)."""
+def enabled_sources(state):
+    """Identifiants des sources activées (settings.json, clé « sources »). Absente, vide ou invalide : toutes."""
     cfg = read_json(state / "settings.json", {})
-    p = cfg.get("web_out") if isinstance(cfg, dict) else None
-    if isinstance(p, str) and p.startswith("/"):
-        from pathlib import Path
-        d = Path(p)
-        if d.is_dir() and not d.is_symlink():
-            return d
-    return state
+    want = cfg.get("sources") if isinstance(cfg, dict) else None
+    got = [k for k in SOURCES if isinstance(want, list) and k in want]
+    return got or list(SOURCES)
 
 
-MAX_WEB_PER_DAY = 15   # plafond commun (page + suivis) de recherches web par l'agent IA payant
+def finalize(raw, q):
+    """Offres brutes des sources -> offres nettoyées, doublons regroupés, total, marquées et classées.
+    Le total est « prix + port connu » : un port inconnu reste inconnu (shipping None), il n'est pas gratuit."""
+    seen, uniq = {}, []
+    for r in raw:
+        o = dict(r)
+        o["title"], o["seller"], o["url"] = clean(o.get("title"), 200), clean(o.get("seller"), 80), safe_url(o.get("url"))
+        if not o["title"] or not (0 < o["price"] < 100000):
+            continue
+        o.setdefault("shipping", None)
+        k = (o["title"].lower(), o["price"], o["seller"].lower())
+        i = seen.get(k)
+        if i is None:
+            seen[k] = len(uniq)
+            uniq.append(o)
+            o["duplicates"] = 0
+            continue
+        kept = uniq[i]
+        n = kept["duplicates"] + 1
+        if kept["shipping"] is None and o["shipping"] is not None:  # garde l'offre qui donne le port
+            uniq[i] = kept = o
+        elif not kept["url"]:
+            kept["url"] = o["url"]
+        kept["duplicates"] = n
+    for o in uniq:
+        o["total"] = round(o["price"] + (o["shipping"] if o["shipping"] is not None else 0), 2)
+    flag(uniq, q)
+    return sorted(uniq, key=lambda o: (o["total"], o["shipping"] is None))
 
 
-def web_quota_take(state):
-    """Compte une recherche web dans le plafond du jour (partagé entre la page et le cron des suivis).
-    Retourne False si le plafond est atteint."""
-    from pathlib import Path
-    f, day = Path(state) / "webquota.json", time.strftime("%Y%m%d")
-    q = read_json(f, {})
-    n = q.get("n", 0) if isinstance(q, dict) and q.get("day") == day and isinstance(q.get("n"), int) else 0
-    if n >= MAX_WEB_PER_DAY:
-        return False
-    write_private(f, {"day": day, "n": n + 1})
-    return True
+def words(q):
+    return [re.compile(r"(^|[^a-z0-9à-ÿ])" + re.escape(w) + r"([^a-z0-9à-ÿ]|$)", re.I) for w in q.lower().split() if w]
+
+
+def best(res, w):
+    """Meilleure offre à port connu. Une offre à port inconnu (prix hors port) n'est retenue que s'il n'y en a
+    aucune à port connu, ou si elle seule passe sous le seuil : elle est alors annoncée comme non certifiée."""
+    rx = words(w["query"])
+    cond = w.get("condition", "neuf")
+    ok = [o for o in res.get("offers", []) if not o.get("flags") and all(r.search(o["title"]) for r in rx)
+          and (cond == "tous" or o.get("condition", "neuf") == cond)]
+    if not ok:
+        return None
+    low = min(ok, key=lambda o: o["total"])
+    sure = min((o for o in ok if o.get("shipping") is not None), key=lambda o: o["total"], default=None)
+    thr = float(w.get("threshold") or 0)
+    if sure and (sure["total"] <= thr or low["total"] > thr):
+        return sure
+    return low

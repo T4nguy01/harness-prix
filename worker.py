@@ -1,17 +1,23 @@
 """Recherche de prix (lancé en processus détaché par api.py, via scrapling-python).
 Usage: worker.py ETAT_DIR ID "requête". Écrit ETAT_DIR/search-ID.json (atomique)."""
-import html, json, re, sys, time, urllib.parse
+import html, re, sys, time, urllib.parse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from prix_common import clean, clean_query, flag, safe_url, write_private  # noqa: E402
+from prix_common import SOURCES, clean_query, enabled_sources, finalize, write_private  # noqa: E402
 
 if len(sys.argv) != 4 or not re.fullmatch(r"\d{1,40}", sys.argv[2]) or not Path(sys.argv[1]).is_dir():
     sys.exit("usage: worker.py ETAT_DIR ID requête")
 state, sid, query = Path(sys.argv[1]), sys.argv[2], clean_query(sys.argv[3])
 MAX_BODY = 3_000_000  # octets de page analysés au plus
+WORKERS, TIMEOUT = 3, 15  # sources en parallèle, secondes par requête
 out = state / f"search-{sid}.json"
 res = {"id": sid, "query": query, "status": "running", "started": time.time(), "sources": {}, "offers": []}
+
+
+class Blocked(RuntimeError):
+    """La boutique refuse la requête : signalé tel quel, jamais contourné."""
 
 
 def save():
@@ -42,10 +48,15 @@ def bing_shop(Fetcher, q):
     offers = []
     for first in (0, 36):
         url = "https://www.bing.com/shop?" + urllib.parse.urlencode({"q": q, "cc": "fr", "first": first or ""})
-        page = _get(Fetcher, url)
-        body = (page.body.decode("utf-8", "ignore") if isinstance(page.body, bytes) else str(page.body))[:MAX_BODY]
-        if page.status != 200 or ("br-item" not in body and re.search(r"captcha|unusual traffic|robot", body, re.I)):
-            raise RuntimeError(f"Bing a refusé la requête (HTTP {page.status})")
+        try:
+            page = _fetch(Fetcher, url)
+            body = (page.body.decode("utf-8", "ignore") if isinstance(page.body, bytes) else str(page.body))[:MAX_BODY]
+            if "br-item" not in body and re.search(r"captcha|unusual traffic|robot", body, re.I):
+                raise Blocked("page de blocage")
+        except Exception:
+            if offers:  # la deuxième page a échoué : la première reste
+                break
+            raise
         for it in re.split(r'<li class="br-item', body)[1:]:
             t = re.search(r'alt="([^"]+)"', it) or re.search(r'class="br-title[^"]*"[^>]*>(.*?)</', it, re.S)
             p = re.search(r'class="br-price[^"]*"[^>]*>(.*?)</', it, re.S)
@@ -56,6 +67,8 @@ def bing_shop(Fetcher, q):
                 continue
             offers.append({"title": txt(t.group(1)), "price": pr, "seller": txt(s.group(1)) if s else "",
                            "url": html.unescape(l.group(1)) if l else "", "source": "Bing Shopping"})
+        if not offers:  # pas de deuxième page si la première n'a rien donné
+            break
     return offers
 
 
@@ -97,13 +110,13 @@ UA = "Mozilla/5.0 (compatible; HarnessMeilleurPrix/0.2; +https://github.com/T4ng
 
 
 def _get(Fetcher, url):
-    return Fetcher.get(url, timeout=20, impersonate=None, stealthy_headers=False, headers={"User-Agent": UA})
+    return Fetcher.get(url, timeout=TIMEOUT, retries=1, impersonate=None, stealthy_headers=False, headers={"User-Agent": UA})
 
 
 def _fetch(Fetcher, url):
     page = _get(Fetcher, url)
     if page.status != 200:
-        raise RuntimeError(f"HTTP {page.status}")
+        raise (Blocked if page.status in (403, 429) else RuntimeError)(f"HTTP {page.status}")
     return page
 
 
@@ -138,11 +151,11 @@ def _group(Fetcher, q, base, url, source):
 
 
 def ldlc(Fetcher, q):
-    return _group(Fetcher, q, "https://www.ldlc.com", "https://www.ldlc.com/recherche/" + urllib.parse.quote(q) + "/", "LDLC")
+    return _group(Fetcher, q, "https://www.ldlc.com", "https://www.ldlc.com/recherche/" + urllib.parse.quote(q, safe="") + "/", "LDLC")
 
 
 def rueducommerce(Fetcher, q):
-    return _group(Fetcher, q, "https://www.rueducommerce.fr", "https://www.rueducommerce.fr/recherche/" + urllib.parse.quote(q), "Rue du Commerce")
+    return _group(Fetcher, q, "https://www.rueducommerce.fr", "https://www.rueducommerce.fr/recherche/" + urllib.parse.quote(q, safe=""), "Rue du Commerce")
 
 
 def leclerc(Fetcher, q):
@@ -176,31 +189,35 @@ def boulanger(Fetcher, q):
     return offers
 
 
+FETCHERS = {"bing": bing_shop, "cdiscount": cdiscount, "google": google_shop, "ldlc": ldlc,
+            "rueducommerce": rueducommerce, "leclerc": leclerc, "boulanger": boulanger}
+
+
+def source_result(future):
+    """(état de la source, offres) : « ok », « empty » (réponse sans offre), « blocked » (refus, page de blocage) ou « failed »."""
+    try:
+        got = future.result()
+    except Exception as e:  # une source en panne ne bloque pas les autres
+        state_ = "blocked" if isinstance(e, Blocked) else "failed"
+        return {"ok": False, "state": state_, "count": 0, "error": str(e)[:200]}, []
+    if not got:
+        return {"ok": False, "state": "empty", "count": 0}, []
+    return {"ok": True, "state": "ok", "count": len(got)}, got[:80]
+
+
 def run():
     from scrapling.fetchers import Fetcher
-    for name, fn in (("Bing Shopping", bing_shop), ("Cdiscount", cdiscount), ("Google Shopping", google_shop),
-                     ("LDLC", ldlc), ("Rue du Commerce", rueducommerce), ("E.Leclerc", leclerc), ("Boulanger", boulanger)):
-        try:
-            got = fn(Fetcher, query)
-            res["sources"][name] = {"ok": True, "count": len(got)}
-            res["offers"] += got[:80]
-        except Exception as e:  # une source en panne ne bloque pas les autres
-            res["sources"][name] = {"ok": False, "error": str(e)[:200]}
-        save()
-    seen, uniq = set(), []
-    for o in res["offers"]:
-        o["title"], o["seller"], o["url"] = clean(o.get("title"), 200), clean(o.get("seller"), 80), safe_url(o.get("url"))
-        if not o["title"] or not (0 < o["price"] < 100000):
-            continue
-        k = (o["title"].lower(), o["price"], o["seller"].lower())
-        if k not in seen:
-            seen.add(k)
-            uniq.append(o)
-    for o in uniq:
-        o.setdefault("shipping", None)
-        o["total"] = round(o["price"] + (o["shipping"] or 0), 2)
-    flag(uniq, query)
-    res["offers"] = sorted(uniq, key=lambda o: (o["total"], o["shipping"] is None))
+    ids = enabled_sources(state)
+    res["enabled"] = [SOURCES[i] for i in ids]
+    save()
+    raw = []
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        jobs = {pool.submit(FETCHERS[i], Fetcher, query): SOURCES[i] for i in ids}
+        for job in as_completed(jobs):  # seul ce fil écrit le fichier, à chaque source terminée
+            res["sources"][jobs[job]], got = source_result(job)
+            raw += got
+            res["offers"] = finalize(raw, query)
+            save()
     res["status"] = "done"
     res["finished"] = time.time()
     save()
@@ -211,6 +228,9 @@ def run():
 
 try:
     run()
+except ImportError:  # Scrapling absent de scrapling-python : message clair pour la page
+    res["status"], res["error"] = "error", "scrapling_missing"
+    save()
 except Exception as e:
     res["status"], res["error"] = "error", str(e)[:300]
     save()
