@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Vérifie les produits suivis (watches.json) et poste dans le fil de notifications quand le meilleur total
-passe sous le seuil ou baisse d'au moins 5 % depuis la dernière alerte. Lancé par le cron « Prix suivis ».
+passe sous le seuil ou baisse d'au moins 5 % depuis la dernière alerte. Les suivis « bon plan » (kind=deal) alertent
+sur les offres du flux Dealabs qui contiennent le mot-clé sous le prix maximum, une seule fois par offre. Lancé par le cron « Prix suivis ».
 Usage: check.py [--dry]   (sans IA, scrapling-python pour les sources). Les suivis en pause sont ignorés.
---dry: affiche les suivis qui seraient vérifiés ; aucune requête aux boutiques, aucune écriture, aucune alerte."""
-import fcntl, os, shutil, subprocess, sys, time
+--dry: affiche les suivis qui seraient vérifiés ; aucune requête réseau, aucune écriture, aucune alerte."""
+import fcntl, hashlib, os, shutil, subprocess, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from prix_common import best, clean, load_watches, read_json, safe_url, write_private  # noqa: E402
+from prix_common import best, clean, load_watches, read_json, safe_url, words, write_private  # noqa: E402
+from deals import fetch_deals  # noqa: E402
 
 STATE = Path(os.environ.get("PRIX_STATE", "/var/lib/claude-maxxing/extensions/prix"))
 HERE = Path(__file__).parent
@@ -17,6 +19,7 @@ DRY = "--dry" in sys.argv
 PY = os.environ.get("PRIX_PYTHON") or shutil.which("scrapling-python") or "/usr/local/bin/scrapling-python"
 MAXXING, NICE = os.environ.get("PRIX_MAXXING", "/usr/local/bin/maxxing"), "/usr/bin/nice"  # PRIX_MAXXING: test uniquement
 read, write = read_json, write_private
+MAX_DEAL_ALERTS = 5  # par suivi et par passage ; le reste part au passage suivant
 
 
 def merge(current, checked, before):
@@ -26,18 +29,71 @@ def merge(current, checked, before):
         w = checked.get(c.get("id"))
         same = w is not None and before.get(c.get("id")) == (c.get("threshold"), c.get("condition"))
         if same:
-            c = {**c, **{k: w[k] for k in ("last_check", "last_best", "history", "last_alert") if k in w}}
+            c = {**c, **{k: w[k] for k in ("last_check", "last_best", "history", "last_alert", "seen") if k in w}}
         out.append(c)
     return out
+
+
+def post(msg, body, url, dedupe):
+    cmd = [MAXXING, "feed", "post", "--source", "prix", "--level", "success", "--body=" + clean(body, 300), "--dedupe", dedupe]
+    if safe_url(url):
+        cmd += ["--url=" + safe_url(url)]
+    cmd += ["--", msg]  # « -- »: un produit ou un titre commençant par « - » n'est jamais pris pour une option
+    try:
+        return subprocess.run(cmd, timeout=30, check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def check_deals(w, feed, seen):
+    """Alerte une fois par offre (dédoublonnage par lien, tous suivis confondus)."""
+    rx, top = words(w["query"]), float(w.get("threshold") or 0)
+    found = [x for x in feed if x.get("price") is not None and x["price"] <= top and x.get("link")
+             and all(r.search(x.get("title", "")) for r in rx)]
+    w["last_check"] = time.time()
+    if found:
+        x = min(found, key=lambda x: x["price"])
+        w["last_best"] = {"total": x["price"], "seller": x.get("shop", ""), "title": x["title"], "url": x["link"],
+                          "source": "Dealabs", "shipping_known": False}
+    sent = 0
+    for x in found:
+        link = x["link"]
+        if link in seen or sent >= MAX_DEAL_ALERTS:
+            continue
+        msg = clean(f"Bon plan « {w['query']} » : {x['price']:.2f} €" + (f" chez {x['shop']}" if x.get("shop") else "")
+                    + " (source : Dealabs)", 300)
+        print("ALERTE", msg)
+        if not post(msg, x["title"], link, "prix-deal-" + hashlib.sha1(link.encode()).hexdigest()[:16]):
+            print("envoi de l'alerte échoué:", w["query"])
+            continue
+        sent += 1
+        seen.add(link)
+        w["seen"] = (w.get("seen", []) + [link])[-200:]
+    print("ok:", w["query"], f"({len(found)} offre(s) correspondante(s))")
 
 
 def main():
     f = STATE / "watches.json"
     watches = load_watches(f, move=not DRY)
     before = {w.get("id"): (w.get("threshold"), w.get("condition")) for w in watches}
+    seen = {u for w in watches for u in w.get("seen", [])}
+    feed = None
     for w in watches:
         if w.get("paused"):
             print("en pause:", w["query"])
+            continue
+        deal = w.get("kind") == "deal"
+        if DRY and deal:
+            print(f"à vérifier (bon plan): {w['query']} (prix maximum {float(w.get('threshold') or 0):.2f} €)")
+            continue
+        if deal:
+            if feed is None:
+                STATE.mkdir(parents=True, exist_ok=True)
+                feed = fetch_deals(STATE)
+            if not feed["deals"]:
+                print("échec:", w["query"], "flux Dealabs indisponible")
+                continue
+            check_deals(w, feed["deals"], seen)
             continue
         if DRY:
             last = (w.get("last_best") or {}).get("total", "aucun")
@@ -74,15 +130,7 @@ def main():
             msg = clean(f"{w['query']} : {b['total']:.2f} € chez {b.get('seller') or b['source']} (seuil {float(w['threshold']):.0f} €)"
                         + ("" if known else " · port inconnu, total non certifié"), 300)
             print("ALERTE", msg)
-            cmd = [MAXXING, "feed", "post", "--source", "prix", "--level", "success",
-                   "--body=" + clean(b["title"], 300), "--dedupe", f"prix-{w['id']}-{int(b['total'])}-{time.strftime('%Y%m%d')}"]
-            if safe_url(b.get("url")):
-                cmd += ["--url=" + safe_url(b["url"])]
-            cmd += ["--", msg]  # « -- »: un produit ou un titre commençant par « - » n'est jamais pris pour une option
-            try:
-                sent = subprocess.run(cmd, timeout=30, check=False).returncode == 0
-            except (OSError, subprocess.SubprocessError):
-                sent = False
+            sent = post(msg, b["title"], b.get("url"), f"prix-{w['id']}-{int(b['total'])}-{time.strftime('%Y%m%d')}")
             if sent:
                 w["last_alert"] = b["total"]
             else:  # last_alert inchangé : nouvel essai au prochain passage

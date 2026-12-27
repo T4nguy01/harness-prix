@@ -19,6 +19,9 @@ _spec = importlib.util.spec_from_file_location("prix_common_fresh", Path(__file_
 _pc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_pc)
 clean_query, read_json, write_private = _pc.clean_query, _pc.read_json, _pc.write_private
+_dspec = importlib.util.spec_from_file_location("prix_deals_fresh", Path(__file__).with_name("deals.py"))
+_deals_mod = importlib.util.module_from_spec(_dspec)
+_dspec.loader.exec_module(_deals_mod)
 MAX_SECONDS = 240   # au-delà, une recherche « running » est déclarée en échec
 MAX_PARALLEL = 1
 MAX_WATCHES = 10
@@ -110,7 +113,7 @@ def _threshold(v):
 
 def _watch(w):
     """Champs absents des anciens suivis : valeurs par défaut."""
-    return {"condition": "neuf", "paused": False, "history": [], **w}
+    return {"kind": "price", "condition": "neuf", "paused": False, "history": [], **w}
 
 
 def _watches(d, method, body):
@@ -129,7 +132,7 @@ def _watches(d, method, body):
                 if not _threshold(body["threshold"]):
                     return bad
                 w["threshold"] = _threshold(body["threshold"])
-            if body.get("condition") in CONDITIONS:
+            if body.get("condition") in CONDITIONS and w.get("kind") != "deal":
                 w["condition"] = body["condition"]
             if "paused" in body:
                 w["paused"] = body["paused"] is True
@@ -138,17 +141,18 @@ def _watches(d, method, body):
         else:
             q = clean_query(body.get("query", ""))
             thr = _threshold(body.get("threshold"))
+            kind = body.get("kind", "price")
             cond = body.get("condition") if body.get("condition") in CONDITIONS else "neuf"
-            if len(q) < 2 or not thr:
+            if len(q) < 2 or not thr or kind not in ("price", "deal"):
                 return bad
-            w = next((w for w in ws if w.get("query", "").lower() == q.lower()), None)
+            w = next((w for w in ws if w.get("query", "").lower() == q.lower() and w.get("kind", "price") == kind), None)
             if w is not None:  # déjà suivi : met à jour et garde l'historique
                 w.update(threshold=thr, condition=cond, paused=False, last_alert=None)
             elif len(ws) >= MAX_WATCHES:
-                return {"error": "too_many", "message": "10 produits suivis au maximum"}
+                return {"error": "too_many", "message": "10 suivis au maximum"}
             else:
-                ws.append(_watch({"id": f"{int(time.time())}{os.urandom(3).hex()}", "query": q, "threshold": thr,
-                                  "condition": cond, "created": time.time()}))
+                ws.append(_watch({"id": f"{int(time.time())}{os.urandom(3).hex()}", "kind": kind, "query": q,
+                                  "threshold": thr, "condition": cond, "created": time.time()}))
         _write(f, ws)
     return {"watches": [_watch(w) for w in ws]}
 
@@ -168,6 +172,58 @@ def _settings(d, method, body):
     return {"sources": [{"id": k, "name": v, "enabled": k in on} for k, v in _pc.SOURCES.items()]}
 
 
+def _deals(d, query):
+    """Offres du flux, filtrées et triées. Le flux est relu au plus toutes les 30 minutes."""
+    data = _deals_mod.fetch_deals(d)
+    items = data["deals"]
+    shop, cat = _pc.clean(query.get("shop", ""), 80), _pc.clean(query.get("category", ""), 60)
+    top = _threshold(query.get("max_price"))
+    out = [x for x in items if (not shop or x.get("shop") == shop) and (not cat or x.get("category") == cat)
+           and (not top or (x.get("price") is not None and x["price"] <= top))]
+    if query.get("sort") == "price":  # prix inconnu en dernier
+        out.sort(key=lambda x: (x.get("price") is None, x.get("price") or 0))
+    else:
+        out.sort(key=lambda x: x.get("date") or 0, reverse=True)
+    return {"deals": out, "total": len(items), "fetched": data["fetched"], "error": data["error"],
+            "shops": sorted({x["shop"] for x in items if x.get("shop")}, key=str.lower),
+            "categories": sorted({x["category"] for x in items if x.get("category")}, key=str.lower),
+            "source": {"name": "Dealabs", "url": "https://www.dealabs.com"}}
+
+
+def _product(d, query):
+    """Fiche produit, à partir des seuls relevés stockés (search-*.json et historique des suivis, état neuf)."""
+    q = clean_query(query.get("q", ""))
+    if len(q) < 2:
+        return {"error": "bad_query", "message": "Requête trop courte"}
+    key, ref = q.lower(), {"query": q, "threshold": 0, "condition": "neuf"}
+    points, latest = set(), None
+    for f in d.glob("search-*.json"):
+        r = _read(f, {})
+        if not isinstance(r, dict) or r.get("status") != "done" or str(r.get("query", "")).lower() != key:
+            continue
+        at = r.get("finished") or r.get("started") or 0
+        if latest is None or at > latest[0]:
+            latest = (at, r)
+        b = _pc.best(r, ref)
+        if b and at:
+            points.add((int(at), b["total"]))
+    for w in _pc.load_watches(d / "watches.json", move=False):
+        if w.get("kind", "price") == "price" and w["query"].lower() == key and w.get("condition", "neuf") == "neuf":
+            points.update((int(p[0]), p[1]) for p in w.get("history", []) if isinstance(p, list) and len(p) == 2)
+    history = sorted(points)
+    low = min(history, key=lambda p: p[1], default=None)
+    offers = []
+    if latest:
+        names = {_pc.SOURCES[i] for i in _pc.enabled_sources(d)}
+        rx = _pc.words(q)
+        offers = sorted((o for o in latest[1].get("offers", []) if o.get("source") in names
+                         and all(r.search(o["title"]) for r in rx)), key=lambda o: (bool(o.get("flags")), o["total"]))
+    best = next((o for o in offers if not o.get("flags") and o.get("condition", "neuf") == "neuf"), None)
+    return {"query": q, "offers": offers, "best": best, "history": [list(p) for p in history],
+            "count": len(history), "first_at": history[0][0] if history else None,
+            "low": {"total": low[1], "at": low[0]} if low else None}
+
+
 def handle(ctx, method, path, query, body):
     d = _dir(ctx)
     body = body if isinstance(body, dict) else {}
@@ -184,6 +240,10 @@ def handle(ctx, method, path, query, body):
         if r.get("status") == "running" and time.time() - r.get("started", 0) > MAX_SECONDS:
             r["status"], r["code"], r["error"] = "error", "timeout", "La recherche a dépassé le délai maximal."
         return r
+    if method == "GET" and path == "deals":
+        return _deals(d, query or {})
+    if method == "GET" and path == "product":
+        return _product(d, query or {})
     if path == "watches":
         return _watches(d, method, body)
     if path == "settings":

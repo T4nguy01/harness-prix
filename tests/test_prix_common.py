@@ -58,12 +58,14 @@ def test_doublons_regroupes():
 
 def test_filtre_des_sources():
     import json, tempfile
-    from prix_common import SOURCES, enabled_sources
+    from prix_common import EXCLUDED, SOURCES, enabled_sources
     with tempfile.TemporaryDirectory() as d:
         state = Path(d)
-        assert enabled_sources(state) == list(SOURCES)
-        (state / "settings.json").write_text(json.dumps({"sources": ["ldlc", "inconnue", "bing"]}))
-        assert enabled_sources(state) == ["bing", "ldlc"]
+        assert list(SOURCES) == ["ldlc"] and not set(SOURCES) & set(EXCLUDED)
+        assert enabled_sources(state) == ["ldlc"]
+        for ancien in (["ldlc", "inconnue", "bing"], ["bing", "cdiscount"]):  # réglages d'une version précédente
+            (state / "settings.json").write_text(json.dumps({"sources": ancien}))
+            assert enabled_sources(state) == ["ldlc"]
 
 
 def test_suivis_corrompus_mis_de_cote():

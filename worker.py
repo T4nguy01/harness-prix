@@ -106,7 +106,7 @@ def google_shop(Fetcher, q):
 
 
 # Lecture normale: pas d'imitation de navigateur (ni empreinte TLS, ni en-têtes « furtifs »), User-Agent qui se nomme.
-UA = "Mozilla/5.0 (compatible; HarnessMeilleurPrix/0.2; +https://github.com/T4nguy01/harness-prix)"
+UA = "Mozilla/5.0 (compatible; HarnessMeilleurPrix/0.3; +https://github.com/T4nguy01/harness-prix)"
 
 
 def _get(Fetcher, url):

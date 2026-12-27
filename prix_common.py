@@ -133,12 +133,21 @@ def write_private(f, data):
 # ---------------------------------------------------------------------------
 # Sources, réglages, mise en forme des résultats
 # ---------------------------------------------------------------------------
-SOURCES = {"bing": "Bing Shopping", "cdiscount": "Cdiscount", "google": "Google Shopping", "ldlc": "LDLC",
-           "rueducommerce": "Rue du Commerce", "leclerc": "E.Leclerc", "boulanger": "Boulanger"}
+SOURCES = {"ldlc": "LDLC"}
+# Sources écartées le 28/12/2026 (robots.txt, accès). Le code de lecture reste dans worker.py : pour en
+# réactiver une, déplacer sa ligne dans SOURCES après avoir revérifié les conditions du site.
+EXCLUDED = {
+    "rueducommerce": ("Rue du Commerce", "robots.txt interdit /recherche/"),
+    "cdiscount": ("Cdiscount", "accès bloqué (robots.txt en erreur 403)"),
+    "boulanger": ("Boulanger", "accès bloqué (erreur 400)"),
+    "leclerc": ("E.Leclerc", "non retenu par défaut (résultats irréguliers, pas de robots.txt)"),
+    "bing": ("Bing Shopping", "moteur de recherche, requêtes automatisées non retenues"),
+    "google": ("Google Shopping", "moteur de recherche, requêtes automatisées non retenues"),
+}
 
 
 def enabled_sources(state):
-    """Identifiants des sources activées (settings.json, clé « sources »). Absente, vide ou invalide : toutes."""
+    """Identifiants des sources activées (settings.json, clé « sources »). Absente, vide ou invalide : toutes les actives."""
     cfg = read_json(state / "settings.json", {})
     want = cfg.get("sources") if isinstance(cfg, dict) else None
     got = [k for k in SOURCES if isinstance(want, list) and k in want]

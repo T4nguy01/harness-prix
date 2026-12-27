@@ -20,8 +20,8 @@ export function mount(el, ctx) {
     busy: t("Une recherche est déjà en cours, patiente quelques secondes.", "A search is already running, wait a few seconds."),
     cooldown: t("Trop de recherches rapprochées, réessaie dans quelques secondes.", "Too many searches in a row, try again in a few seconds."),
     scrapling_missing: t("Scrapling ou la commande scrapling-python est introuvable. Installez Scrapling dans l'environnement de scrapling-python avec : pip install \"scrapling[fetchers]\"", "Scrapling or the scrapling-python command is missing. Install Scrapling in the scrapling-python environment with: pip install \"scrapling[fetchers]\""),
-    bad_watch: t("Un produit et un seuil supérieur à 0 € sont requis.", "A product and a threshold above €0 are required."),
-    too_many: t("10 produits suivis au maximum.", "10 tracked products at most."),
+    bad_watch: t("Un produit ou un mot-clé et un montant supérieur à 0 € sont requis.", "A product or keyword and an amount above €0 are required."),
+    too_many: t("10 suivis au maximum.", "10 tracked items at most."),
     unknown_watch: t("Surveillance introuvable.", "Tracked product not found."),
     no_source: t("Garde au moins une source activée.", "Keep at least one source enabled."),
     gone: t("Recherche introuvable (supprimée ou expirée).", "Search not found (deleted or expired)."),
@@ -54,6 +54,19 @@ export function mount(el, ctx) {
       a.px-offer:hover{border-color:var(--primary)}
       .px-best{border-color:var(--primary);margin-bottom:14px}
       @media (max-width:420px){.px-offer{grid-template-columns:minmax(0,1fr)}.px-offer .px-price{text-align:left}}
+      .px-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+      .px-tabs .ui-btn{flex:1 1 120px}
+      .px-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:10px}
+      .px-deal{display:flex;flex-direction:column;gap:6px;padding:12px}
+      .px-deal img{width:100%;height:140px;object-fit:contain;border-radius:8px}
+      .px-deal a{display:inline-flex;align-items:center;min-height:44px;margin-top:auto}
+      .px-tbl{width:100%;border-collapse:collapse;table-layout:fixed}
+      .px-tbl th,.px-tbl td{text-align:left;vertical-align:top;padding:10px 8px;border-bottom:1px solid var(--border)}
+      .px-tbl th:first-child{width:22%}
+      .px-tbl th:last-child,.px-tbl td:last-child{width:28%;text-align:right}
+      .px-tbl a{display:inline-flex;align-items:center;min-height:44px}
+      @media (max-width:520px){.px-tbl thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}.px-tbl,.px-tbl tbody,.px-tbl tr,.px-tbl td{display:block;width:100%}.px-tbl tr{border-bottom:1px solid var(--border);padding:8px 0}.px-tbl td,.px-tbl td:last-child{border:0;padding:2px 4px;width:100%;text-align:left}}
+      .px-chart{display:block;width:100%;height:auto;color:var(--primary)}
       .px-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
       .px-hlist{max-height:220px;overflow:auto;margin:0;padding-left:18px}
       @media (prefers-reduced-motion:no-preference){.px-bar{transition:width .4s}}
@@ -62,10 +75,43 @@ export function mount(el, ctx) {
       <div class="px-row" style="flex-wrap:nowrap;gap:12px">
         <div class="ui-icon-box ui-lg" data-ic aria-hidden="true"></div>
         <div><h1 class="ui-h1" style="margin:0">${t("Meilleur prix", "Best price")}</h1>
-          <p class="ui-muted" style="margin:0">${t("Compare les revendeurs, avec le port quand il est connu.", "Compares retailers, with shipping when it is known.")}</p></div>
+          <p class="ui-muted" style="margin:0">${t("Les bons plans du moment et le prix d'un produit, relevé après relevé.", "Current deals, and the price of a product over time.")}</p></div>
       </div>
 
-      <form class="ui-card px-box" data-form role="search" style="margin-top:16px">
+      <div class="px-tabs" role="tablist" aria-label="${t("Sections", "Sections")}">
+        <button type="button" class="ui-btn" role="tab" id="px-tab-deals" aria-controls="px-pan-deals" data-tab="deals">${t("Bons plans", "Deals")}</button>
+        <button type="button" class="ui-btn" role="tab" id="px-tab-compare" aria-controls="px-pan-compare" data-tab="compare">${t("Comparer", "Compare")}</button>
+      </div>
+
+      <section id="px-pan-deals" role="tabpanel" aria-labelledby="px-tab-deals" data-pan="deals" style="margin-top:12px">
+        <form class="ui-card px-box" data-dform>
+          <div class="px-grid">
+            <label class="ui-field"><span class="ui-label">${t("Boutique", "Shop")}</span><select class="ui-select" name="shop"></select></label>
+            <label class="ui-field"><span class="ui-label">${t("Catégorie", "Category")}</span><select class="ui-select" name="category"></select></label>
+            <label class="ui-field"><span class="ui-label">${t("Prix maximum en euros", "Maximum price in euros")}</span><input class="ui-input" name="max" type="number" inputmode="decimal" min="0.01" step="0.01"></label>
+            <label class="ui-field"><span class="ui-label">${t("Trier par", "Sort by")}</span>
+              <select class="ui-select" name="dsort">
+                <option value="date">${t("Les plus récents", "Newest")}</option>
+                <option value="price">${t("Prix croissant", "Lowest price")}</option>
+              </select></label>
+          </div>
+        </form>
+        <p class="ui-small ui-muted" data-dmsg role="status"></p>
+        <div class="px-cards" data-dlist></div>
+        <p class="ui-small ui-muted">${t("Source :", "Source:")} <a class="ui-link" href="https://www.dealabs.com" target="_blank" rel="noopener noreferrer">Dealabs</a>. ${t("Le flux ne donne ni ancien prix ni remise.", "The feed gives no former price or discount.")}</p>
+        <form class="ui-card px-box" data-aform>
+          <b>${t("Alerte par mot-clé", "Keyword alert")}</b>
+          <div class="px-row" style="align-items:end;margin-top:8px">
+            <label class="ui-field" style="flex:1 1 180px"><span class="ui-label">${t("Mot-clé du titre", "Keyword in the title")}</span><input class="ui-input" name="kw" maxlength="120" required autocomplete="off"></label>
+            <label class="ui-field" style="flex:1 1 140px"><span class="ui-label">${t("Prix maximum en euros", "Maximum price in euros")}</span><input class="ui-input" name="amax" type="number" inputmode="decimal" min="0.01" step="0.01" required></label>
+            <button type="submit" class="ui-btn">${t("Créer l'alerte", "Create alert")}</button>
+          </div>
+          <p class="ui-small ui-muted" data-amsg role="status" style="margin:6px 0 0"></p>
+        </form>
+      </section>
+
+      <div id="px-pan-compare" role="tabpanel" aria-labelledby="px-tab-compare" data-pan="compare">
+      <form class="ui-card px-box" data-form role="search" style="margin-top:12px">
         <div class="px-row">
           <label class="px-sr" for="px-q">${t("Produit à chercher", "Product to search")}</label>
           <input class="ui-input" id="px-q" name="q" autocomplete="off" enterkeyhint="search" maxlength="120" placeholder="${t("Exemple : Nintendo Switch 2", "Example: Nintendo Switch 2")}" style="flex:1 1 200px;width:auto">
@@ -117,7 +163,8 @@ export function mount(el, ctx) {
         </details>
 
         <p class="ui-small ui-muted" data-count></p>
-        <div class="ui-stack" data-list style="gap:8px"></div>
+        <div data-list></div>
+        <section class="ui-card px-box" data-product hidden style="margin-top:12px" aria-label="${t("Historique des relevés", "Recorded price history")}"></section>
         <form class="ui-card px-box" data-wform hidden style="margin-top:12px">
           <div class="px-row" style="align-items:end">
             <label class="ui-field" style="flex:1 1 220px"><span class="ui-label" data-wlabel></span>
@@ -134,18 +181,21 @@ export function mount(el, ctx) {
         </div>
       </div>
 
+      </div>
+
       <section data-watches hidden style="margin-top:20px">
-        <h2 class="ui-h2">${t("Produits suivis", "Tracked products")}</h2>
-        <p class="ui-small ui-muted">${t("Vérifiés toutes les 6 heures. Une alerte arrive dans les notifications quand le meilleur total passe sous ton seuil.", "Checked every 6 hours. An alert is sent to the notifications feed when the best total drops below your threshold.")}</p>
+        <h2 class="ui-h2">${t("Suivis et alertes", "Tracking and alerts")}</h2>
+        <p class="ui-small ui-muted">${t("Vérifiés par la tâche planifiée. Une alerte arrive dans les notifications quand un produit passe sous ton seuil, ou quand un bon plan correspond à ton mot-clé.", "Checked by the scheduled task. An alert is sent to the notifications feed when a product drops below your threshold, or when a deal matches your keyword.")}</p>
         <p class="ui-small" data-wlmsg role="status"></p>
         <div class="ui-stack" data-wlist style="gap:8px"></div>
       </section>
 
-      <details class="ui-card px-box" style="margin-top:20px;padding-top:4px;padding-bottom:4px">
+      <details class="ui-card px-box" data-settings style="margin-top:20px;padding-top:4px;padding-bottom:4px">
         <summary>${t("Réglages", "Settings")}</summary>
         <fieldset style="border:0;padding:0;margin:0 0 8px">
           <legend class="ui-small ui-muted">${t("Boutiques interrogées à chaque recherche et à chaque vérification", "Shops queried by every search and every check")}</legend>
           <div class="px-grid" data-sources style="gap:0 16px"></div>
+          <p class="ui-small ui-muted">${t("Les autres boutiques et les moteurs de recherche sont écartés : accès bloqué, interdit par le site ou non retenu.", "Other shops and search engines are left out: access blocked, forbidden by the site or not selected.")}</p>
         </fieldset>
         <p class="ui-small" data-smsg role="status"></p>
       </details>
@@ -206,24 +256,40 @@ export function mount(el, ctx) {
     return { all, c, conds, total, suspect, offTopic, best: byTotal.find(known) || null, low: byTotal[0] || null };
   };
 
-  const offerNode = (x, label) => {
-    const url = safeUrl(x.url);
-    const a = mk(url ? "a" : "div", "ui-card px-offer");
-    if (url) { a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.dataset.key = "o:" + url + x.title + x.price; }
-    fillOffer(a, x, label);
-    return a;
+  const offerTable = (rows) => {
+    const table = mk("table", "ui-card px-tbl"), head = mk("thead"), hr = mk("tr"), body = mk("tbody");
+    table.append(mk("caption", "px-sr", t("Offres triées", "Sorted offers")));
+    [t("Boutique", "Shop"), t("Offre", "Offer"), t("Prix total", "Total price")].forEach((h) => { const th = mk("th", "ui-small", h); th.scope = "col"; hr.append(th); });
+    head.append(hr);
+    rows.forEach((x) => {
+      const tr = mk("tr"), offer = mk("td"), price = mk("td");
+      const url = safeUrl(x.url);
+      if (url) { const a = mk("a", "ui-link", x.title); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.dataset.key = "o:" + url + x.title + x.price; offer.append(a); }
+      else offer.append(mk("div", null, x.title));
+      offer.append(tagRow(x));
+      price.append(mk("b", null, eur(x.total)), mk("div", "ui-small ui-muted", shipText(x)));
+      tr.append(mk("td", null, x.seller || x.source), offer, price);
+      body.append(tr);
+    });
+    table.append(head, body);
+    return table;
+  };
+  const shipText = (x) => x.shipping === 0 ? t("livraison gratuite", "free delivery")
+    : known(x) ? t(`dont port ${eur(x.shipping)}`, `including shipping ${eur(x.shipping)}`) : t("port inconnu", "shipping unknown");
+  const tagRow = (x) => {
+    const tags = mk("div", "px-row");
+    if ((x.condition || "neuf") !== "neuf") tags.append(badge(COND[x.condition] || x.condition, "ui-warning"));
+    (x.flags || []).forEach((k) => tags.append(badge(FLAGS[k] || k, "ui-warning")));
+    if (x.duplicates) tags.append(badge(t(`${x.duplicates} en double`, x.duplicates > 1 ? `${x.duplicates} duplicates` : "1 duplicate")));
+    return tags;
   };
   const fillOffer = (a, x, label) => {
     const head = mk("div");
     if (label) head.append(mk("div", "ui-small ui-muted", label));
     head.append(mk("b", null, x.title), mk("div", "ui-small ui-muted", [x.seller || t("revendeur inconnu", "unknown seller"), x.source].join(" · ")));
     const price = mk("div", "px-price", eur(x.total));
-    price.append(mk("div", "ui-small ui-muted", x.shipping === 0 ? t("livraison gratuite", "free delivery")
-      : known(x) ? t(`dont port ${eur(x.shipping)}`, `including shipping ${eur(x.shipping)}`) : t("port inconnu", "shipping unknown")));
-    const tags = mk("div", "px-row");
-    if ((x.condition || "neuf") !== "neuf") tags.append(badge(COND[x.condition] || x.condition, "ui-warning"));
-    (x.flags || []).forEach((k) => tags.append(badge(FLAGS[k] || k, "ui-warning")));
-    if (x.duplicates) tags.append(badge(t(`${x.duplicates} en double`, x.duplicates > 1 ? `${x.duplicates} duplicates` : "1 duplicate")));
+    price.append(mk("div", "ui-small ui-muted", shipText(x)));
+    const tags = tagRow(x);
     a.replaceChildren(head, price, tags);
   };
 
@@ -268,7 +334,7 @@ export function mount(el, ctx) {
     const { all, c, best, low } = P;
     $("[data-results]").hidden = !all.length;
     $("[data-empty]").hidden = true;
-    if (!query) return setEmpty(t("Cherche un produit", "Search for a product"), t("Écris le nom du produit puis appuie sur Entrée. Les offres de plusieurs boutiques sont classées par prix, et tu peux suivre un produit pour être alerté d'une baisse. Essaie :", "Type a product name and press Enter. Offers from several shops are ranked by price, and you can track a product to be alerted when it drops. Try:"), true);
+    if (!query) return setEmpty(t("Cherche un produit", "Search for a product"), t("Écris le nom du produit puis appuie sur Entrée. Les offres sont classées par prix total, et tu peux suivre un produit pour être alerté d'une baisse. Essaie :", "Type a product name and press Enter. Offers are ranked by total price, and you can track a product to be alerted when it drops. Try:"), true);
     if (!all.length) {
       if (running) return;
       if (data.status === "error") return setEmpty(t("La recherche a échoué", "The search failed"), errText(data));
@@ -326,12 +392,39 @@ export function mount(el, ctx) {
 
     const list = $("[data-list]");
     if (!c.length) list.replaceChildren(mk("p", "ui-muted", t("Aucune offre avec ces filtres. Choisis « Tous les états » ou décoche un filtre.", "No offer matches these filters. Pick “Any condition” or untick a filter.")));
-    else list.replaceChildren(...c.slice(0, shown).map((x) => offerNode(x)));
+    else list.replaceChildren(offerTable(c.slice(0, shown)));
     const more = $("[data-more]");
     more.hidden = c.length <= shown;
     more.textContent = t(`Voir plus d'offres (${c.length - shown} restantes)`, `Show more offers (${c.length - shown} left)`);
     $("[data-rerun]").hidden = running;
   });
+
+  const day = (at) => new Date(at * 1000).toLocaleDateString(locale, { day: "2-digit", month: "2-digit", year: "numeric" });
+  const svg = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+  const chart = (points) => {
+    const prices = points.map((p) => p[1]), min = Math.min(...prices), max = Math.max(...prices);
+    const t0 = points[0][0], span = points[points.length - 1][0] - t0;
+    const xy = points.map(([at, v]) => [span ? 6 + ((at - t0) / span) * 288 : 150, max > min ? 94 - ((v - min) / (max - min)) * 88 : 50]);
+    const g = svg("svg", { viewBox: "0 0 300 100", class: "px-chart", role: "img", "aria-label": t(`Courbe des prix relevés, de ${eur(min)} à ${eur(max)}`, `Recorded prices, from ${eur(min)} to ${eur(max)}`) });
+    g.append(svg("polyline", { points: xy.map((p) => p.join(",")).join(" "), fill: "none", stroke: "currentColor", "stroke-width": "2" }),
+      ...xy.map(([cx, cy]) => svg("circle", { cx, cy, r: "2.5", fill: "currentColor" })));
+    const axis = mk("div", "ui-small ui-muted", t(`Du ${day(t0)} au ${day(t0 + span)}, entre ${eur(min)} et ${eur(max)}.`, `From ${day(t0)} to ${day(t0 + span)}, between ${eur(min)} and ${eur(max)}.`));
+    return [g, axis];
+  };
+  const loadProduct = async (g = gen) => {
+    let p;
+    try { p = await ctx.api("product?q=" + encodeURIComponent(query)); } catch (e) { return; }
+    if (!alive || g !== gen || p.error) return;
+    const box = $("[data-product]");
+    box.hidden = false;
+    const nodes = [mk("b", null, t("Historique des relevés (offres neuves)", "Recorded history (new offers)"))];
+    if (!p.count) nodes.push(mk("p", "ui-small ui-muted", t("Aucun relevé enregistré pour ce produit.", "No recorded price for this product.")));
+    else nodes.push(
+      mk("p", null, t(`Plus bas relevé depuis le ${day(p.first_at)} : ${eur(p.low.total)}`, `Lowest recorded since ${day(p.first_at)}: ${eur(p.low.total)}`)),
+      mk("p", "ui-small ui-muted", t(`Relevés depuis le ${day(p.first_at)} : ${p.count}`, `Records since ${day(p.first_at)}: ${p.count}`)),
+      ...chart(p.history));
+    box.replaceChildren(...nodes);
+  };
 
   // Interrogation du résultat : 2 s, 6 s si l'onglet est caché, 3 échecs réseau tolérés
   const poll = async (id, g = ++gen, fails = 0) => {
@@ -341,6 +434,7 @@ export function mount(el, ctx) {
       if (g !== gen || !alive) return;
       data = r; render();
       if (data.status === "running") timer = setTimeout(() => poll(id, g), document.hidden ? 6000 : 2000);
+      else loadProduct(g);
     } catch (e) {
       if (g !== gen || !alive) return;
       console.error("[prix]", e);
@@ -348,7 +442,7 @@ export function mount(el, ctx) {
       else { $("[data-progress]").hidden = true; setEmpty(t("Erreur de connexion", "Connection error"), String(e?.message || e)); }
     }
   };
-  const show = (q) => { clearTimeout(timer); gen++; query = q; data = null; off = new Set(); shown = PAGE; notice = ""; form.q.value = q; wform.hidden = true; live(""); $("[data-err]").textContent = ""; render(); };
+  const show = (q) => { clearTimeout(timer); gen++; query = q; data = null; off = new Set(); shown = PAGE; notice = ""; form.q.value = q; wform.hidden = true; live(""); $("[data-err]").textContent = ""; $("[data-product]").hidden = true; render(); };
   // La vue ne change que si la recherche est acceptée : un refus laisse la précédente se poursuivre
   const start = async (q, force = false) => {
     const g = gen, err = $("[data-err]");
@@ -401,10 +495,11 @@ export function mount(el, ctx) {
       if (!r.error) renderWatches(r.watches);
     };
     const head = mk("div", "px-row");
-    const b = button("ui-ghost", w.query, () => { start(w.query); form.scrollIntoView({ block: "nearest" }); });
+    const deal = w.kind === "deal";
+    const b = button("ui-ghost", w.query, () => { if (deal) { showTab("deals"); return; } showTab("compare"); start(w.query); form.scrollIntoView({ block: "nearest" }); });
     b.style.cssText = "flex:1 1 160px;justify-content:flex-start;text-align:left";
     b.dataset.key = "wq:" + w.id;
-    b.setAttribute("aria-label", t("Chercher maintenant : ", "Search now: ") + w.query);
+    b.setAttribute("aria-label", (deal ? t("Voir les bons plans : ", "See deals: ") : t("Chercher maintenant : ", "Search now: ")) + w.query);
     const pause = button("ui-outline", w.paused ? t("Reprendre", "Resume") : t("Mettre en pause", "Pause"),
       () => send({ id: w.id, paused: !w.paused }, w.paused ? t("Surveillance reprise.", "Tracking resumed.") : t("Surveillance en pause.", "Tracking paused.")));
     pause.dataset.key = "wp:" + w.id;
@@ -413,11 +508,11 @@ export function mount(el, ctx) {
       if (window.confirm(t(`Supprimer la surveillance de « ${w.query} » et son historique ?`, `Delete tracking of “${w.query}” and its history?`))) send({ delete: w.id }, t("Surveillance supprimée.", "Tracking deleted."));
     });
     del.setAttribute("aria-label", t("Supprimer la surveillance : ", "Delete tracking: ") + w.query);
-    head.append(b, ...(w.paused ? [badge(t("En pause", "Paused"), "ui-warning")] : []), pause, del);
+    head.append(badge(deal ? t("Bon plan", "Deal") : t("Prix", "Price")), b, ...(w.paused ? [badge(t("En pause", "Paused"), "ui-warning")] : []), pause, del);
 
     const lb = w.last_best;
-    const last = lb ? t(`Dernier relevé : ${eur(lb.total)} chez ${lb.seller || lb.source}`, `Last check: ${eur(lb.total)} at ${lb.seller || lb.source}`) + (lb.shipping_known === false ? t(" (port inconnu)", " (shipping unknown)") : "") : t("Pas encore vérifié", "Not checked yet");
-    const info = mk("div", "ui-small ui-muted", `${t("Seuil", "Threshold")} ${eur(w.threshold)} · ${condName(w.condition)} · ${last}`);
+    const last = lb ? t(`Dernier relevé : ${eur(lb.total)} chez ${lb.seller || lb.source}`, `Last check: ${eur(lb.total)} at ${lb.seller || lb.source}`) + (!deal && lb.shipping_known === false ? t(" (port inconnu)", " (shipping unknown)") : "") : deal && w.last_check ? t("Aucune offre correspondante au dernier passage", "No matching deal at the last check") : t("Pas encore vérifié", "Not checked yet");
+    const info = mk("div", "ui-small ui-muted", deal ? `${t("Prix maximum", "Maximum price")} ${eur(w.threshold)} · ${last}` : `${t("Seuil", "Threshold")} ${eur(w.threshold)} · ${condName(w.condition)} · ${last}`);
     const link = safeUrl(lb?.url);
     if (link) { const a = mk("a", "ui-link", t("Voir l'offre", "View offer")); a.href = link; a.target = "_blank"; a.rel = "noopener noreferrer"; a.style.cssText = "display:inline-flex;align-items:center;min-height:44px;margin-left:8px"; info.append(a); }
 
@@ -429,7 +524,7 @@ export function mount(el, ctx) {
     ["tous", ...Object.keys(COND)].forEach((k) => { const o = mk("option", null, condName(k)); o.value = k; sel.append(o); });
     sel.value = w.condition || "neuf";
     const ok = mk("button", "ui-btn", t("Enregistrer", "Save")); ok.type = "submit"; ok.dataset.key = "ws:" + w.id;
-    ef.append(field(t("Seuil en euros", "Threshold in euros"), thr), field(t("État du produit", "Product condition"), sel), ok);
+    ef.append(field(t("Seuil en euros", "Threshold in euros"), thr), ...(deal ? [] : [field(t("État du produit", "Product condition"), sel)]), ok);
     ef.addEventListener("submit", (e) => { e.preventDefault(); send({ id: w.id, threshold: thr.value, condition: sel.value }, t("Surveillance modifiée.", "Tracking updated.")); });
     edit.append(ef);
 
@@ -441,7 +536,7 @@ export function mount(el, ctx) {
       hist.append(ul);
     } else hist.append(mk("p", "ui-small ui-muted", t("Aucun relevé pour le moment.", "No check yet.")));
 
-    card.append(head, info, edit, hist);
+    card.append(head, info, edit, ...(deal ? [] : [hist]));
     return card;
   };
   const renderWatches = (ws) => {
@@ -478,6 +573,69 @@ export function mount(el, ctx) {
     if (alive) renderSources(r.sources || []);
   };
 
+  const dform = $("[data-dform]"), aform = $("[data-aform]");
+  let dseq = 0;
+  const fill = (select, all, values) => {
+    const cur = select.value;
+    select.replaceChildren(...[["", all], ...values.map((v) => [v, v])].map(([v, label]) => { const o = mk("option", null, label); o.value = v; return o; }));
+    select.value = values.includes(cur) ? cur : "";
+  };
+  const dealCard = (x) => {
+    const card = mk("article", "ui-card px-deal");
+    const img = safeUrl(x.image);
+    if (img) { const i = mk("img"); Object.assign(i, { src: img, alt: "", loading: "lazy", referrerPolicy: "no-referrer" }); i.onerror = () => i.remove(); card.append(i); }
+    card.append(mk("b", null, x.title),
+      mk("div", "px-price", x.price == null ? t("prix non indiqué", "price not given") : eur(x.price)),
+      mk("div", "ui-small ui-muted", [x.shop || t("boutique non indiquée", "shop not given"), x.date ? new Date(x.date * 1000).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : ""].filter(Boolean).join(" · ")));
+    const url = safeUrl(x.link);
+    if (url) { const a = mk("a", "ui-link", t("Voir l'offre sur Dealabs", "View the deal on Dealabs")); a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.setAttribute("aria-label", `${a.textContent} : ${x.title}`); card.append(a); }
+    return card;
+  };
+  const loadDeals = async () => {
+    const n = ++dseq, msg = $("[data-dmsg]");
+    if (!$("[data-dlist]").childElementCount) msg.textContent = t("Chargement des bons plans…", "Loading deals…");
+    const q = new URLSearchParams({ shop: dform.shop.value, category: dform.category.value, max_price: dform.max.value, sort: dform.dsort.value });
+    let r;
+    try { r = await ctx.api("deals?" + q); } catch (e) { r = { error: "network" }; }
+    if (!alive || n !== dseq) return;
+    if (!r.deals) { msg.textContent = t("Impossible de charger les bons plans.", "Could not load the deals."); return; }
+    fill(dform.shop, t("Toutes les boutiques", "All shops"), r.shops);
+    fill(dform.category, t("Toutes les catégories", "All categories"), r.categories);
+    $("[data-dlist]").replaceChildren(...r.deals.map(dealCard));
+    const when = r.fetched ? new Date(r.fetched * 1000).toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }) : "";
+    let text = !r.total ? t("Aucun bon plan disponible pour le moment.", "No deal available for now.")
+      : t(`Offres affichées : ${r.deals.length} sur ${r.total}. Flux lu le ${when}.`, `Deals shown: ${r.deals.length} of ${r.total}. Feed read on ${when}.`);
+    if (r.error) text += " " + t("Dealabs ne répond pas, nouvel essai dans 30 minutes au plus tôt.", "Dealabs is not answering, next attempt in 30 minutes at the earliest.");
+    msg.textContent = text;
+  };
+  const showTab = (name) => {
+    el.querySelectorAll("[data-tab]").forEach((b) => {
+      const on = b.dataset.tab === name;
+      b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1;
+      b.classList.toggle("ui-outline", !on);
+    });
+    el.querySelectorAll("[data-pan]").forEach((p) => { p.hidden = p.dataset.pan !== name; });
+    try { localStorage.setItem("prix.tab", name); } catch (_) {}
+    if (name === "deals") loadDeals();
+  };
+  el.querySelectorAll("[data-tab]").forEach((b) => {
+    b.addEventListener("click", () => showTab(b.dataset.tab));
+    b.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const name = b.dataset.tab === "deals" ? "compare" : "deals";
+      showTab(name); $(`[data-tab=${name}]`).focus();
+    });
+  });
+  dform.addEventListener("change", loadDeals);
+  dform.addEventListener("submit", (e) => { e.preventDefault(); loadDeals(); });
+  aform.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const r = await watchRequest({ kind: "deal", query: aform.kw.value, threshold: aform.amax.value });
+    if (!alive) return;
+    $("[data-amsg]").textContent = r.error ? errText(r) : t("Alerte enregistrée.", "Alert saved.");
+    if (!r.error) { aform.reset(); renderWatches(r.watches); }
+  });
+
   $("[data-follow]").addEventListener("click", () => {
     const P = pipeline();
     const top = P.best || P.low;
@@ -503,7 +661,7 @@ export function mount(el, ctx) {
   form.addEventListener("submit", (e) => { e.preventDefault(); const q = form.q.value.trim(); if (q) start(q); });
   const onKey = (e) => {
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "") || document.activeElement?.isContentEditable;
-    if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey) { e.preventDefault(); form.q.focus(); }
+    if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !$("[data-pan=compare]").hidden) { e.preventDefault(); form.q.focus(); }
     else if (e.key === "Escape" && document.activeElement === form.q) form.q.value = "";
   };
   document.addEventListener("keydown", onKey);
@@ -513,6 +671,8 @@ export function mount(el, ctx) {
   for (const i of Object.values(F)) {
     i.addEventListener(i === F.q ? "input" : "change", () => { if (i === F.cond) want = i.value; shown = PAGE; save(); render(); });
   }
-  render(); loadSources(); loadHist(); loadWatches();
+  let tab = "deals";
+  try { if (localStorage.getItem("prix.tab") === "compare") tab = "compare"; } catch (_) {}
+  render(); loadSources(); loadHist(); loadWatches(); showTab(tab);
   return () => { alive = false; clearTimeout(timer); gen++; document.removeEventListener("keydown", onKey); };
 }

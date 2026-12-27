@@ -9,4 +9,5 @@ jobs:
         with: { python-version: "3.11" }
       - run: python3 -I tests/test_prix_common.py
       - run: python3 -I tests/test_check_dry.py
-      - run: python3 -I -m py_compile api.py check.py worker.py prix_common.py
+      - run: python3 -I tests/test_deals.py
+      - run: python3 -I -m py_compile api.py check.py worker.py prix_common.py deals.py
