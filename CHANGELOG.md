@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.2 (28/12/2026)
+
+- Bouton Carrefour retiré : les conditions d'utilisation de carrefour.fr demandent une autorisation expresse pour les liens vers le site.
+
 ## 0.4.1 (28/12/2026)
 
 - Un bouton de recherche par boutique : Amazon, Fnac, Darty, Cdiscount, Rue du Commerce, Back Market, Boulanger, Carrefour, Auchan, E.Leclerc, LDLC, eBay, Cultura, Ubaldi et Alternate. Le serveur n'appelle aucune de ces adresses : le bouton ouvre le lien dans votre navigateur.

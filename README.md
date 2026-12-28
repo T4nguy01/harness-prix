@@ -28,9 +28,9 @@ Only the Dealabs public feed (`/rss/tous`): requests at least 29 minutes apart, 
 
 ## Shop buttons
 
-Amazon, Fnac, Darty, Cdiscount, Rue du Commerce, Back Market, Boulanger, Carrefour, Auchan, E.Leclerc, LDLC, eBay, Cultura, Ubaldi and Alternate. A button only opens a link in your browser, in a new tab; the server never calls these addresses.
+Amazon, Fnac, Darty, Cdiscount, Rue du Commerce, Back Market, Boulanger, Auchan, E.Leclerc, LDLC, eBay, Cultura, Ubaldi and Alternate. A button only opens a link in your browser, in a new tab; the server never calls these addresses.
 
-Checked in a browser on 28/12/2026 with one word: Rue du Commerce, Back Market, Carrefour, Auchan, E.Leclerc, LDLC, eBay, Alternate. Not confirmed (the page did not show results to an automated browser, format taken from public sources): Amazon, Fnac, Darty, Cdiscount, Boulanger, Cultura, Ubaldi.
+Checked in a browser on 28/12/2026 with one word: Rue du Commerce, Back Market, Auchan, E.Leclerc, LDLC, eBay, Alternate. Not confirmed (the page did not show results to an automated browser, format taken from public sources): Amazon, Fnac, Darty, Cdiscount, Boulanger, Cultura, Ubaldi.
 
 ## Limits
 
@@ -88,7 +88,7 @@ Une page Harness avec les bons plans du moment et un bouton de recherche par bou
 
 **Ce que lit le serveur.** Uniquement le flux public de Dealabs, avec des requêtes espacées d'au moins 29 minutes. Aucune boutique n'est jamais lue par le serveur.
 
-**Boutons.** Amazon, Fnac, Darty, Cdiscount, Rue du Commerce, Back Market, Boulanger, Carrefour, Auchan, E.Leclerc, LDLC, eBay, Cultura, Ubaldi et Alternate. Un bouton ouvre seulement un lien dans votre navigateur, dans un nouvel onglet ; le serveur n'appelle jamais ces adresses. Vérifiées dans un navigateur le 28/12/2026 avec un seul mot : Rue du Commerce, Back Market, Carrefour, Auchan, E.Leclerc, LDLC, eBay, Alternate. Non confirmées (la page n'a pas montré de résultats à un navigateur automatisé, format tiré de sources publiques) : Amazon, Fnac, Darty, Cdiscount, Boulanger, Cultura, Ubaldi.
+**Boutons.** Amazon, Fnac, Darty, Cdiscount, Rue du Commerce, Back Market, Boulanger, Auchan, E.Leclerc, LDLC, eBay, Cultura, Ubaldi et Alternate. Un bouton ouvre seulement un lien dans votre navigateur, dans un nouvel onglet ; le serveur n'appelle jamais ces adresses. Vérifiées dans un navigateur le 28/12/2026 avec un seul mot : Rue du Commerce, Back Market, Auchan, E.Leclerc, LDLC, eBay, Alternate. Non confirmées (la page n'a pas montré de résultats à un navigateur automatisé, format tiré de sources publiques) : Amazon, Fnac, Darty, Cdiscount, Boulanger, Cultura, Ubaldi.
 
 **Limites.** Le flux ne donne ni ancien prix ni remise. Il ne contient que les 30 dernières offres, soit environ 1 heure 30 le 28/12/2026 : une offre peut échapper. L'historique commence avec cette version et garde 2000 prix au maximum. Le suivi de prix est désactivé ; les anciens suivis sont affichés « indisponible » et peuvent être supprimés.
 

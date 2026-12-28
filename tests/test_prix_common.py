@@ -21,7 +21,7 @@ def test_liens_de_recherche():
     q = "téléviseur 55 & 4k/hdr #1"
     links = search_links(q)
     assert [x["name"] for x in links] == ["Amazon", "Fnac", "Darty", "Cdiscount", "Rue du Commerce", "Back Market",
-                                          "Boulanger", "Carrefour", "Auchan", "E.Leclerc", "LDLC", "eBay", "Cultura",
+                                          "Boulanger", "Auchan", "E.Leclerc", "LDLC", "eBay", "Cultura",
                                           "Ubaldi", "Alternate"], links
     for x, (_, modele) in zip(links, SHOPS):
         assert x["url"] == modele.replace("{}", quote(q, safe="")), x

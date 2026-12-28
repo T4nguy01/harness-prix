@@ -119,7 +119,7 @@ def test_aucune_boutique_appelee():
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "deals.json").write_text(json.dumps({"tried": time.time(), "fetched": time.time(), "deals": []}))
             p = api.handle({"state_dir": d}, "GET", "product", {"q": "casque"}, None)
-            assert len(p["shops"]) == 15, p
+            assert len(p["shops"]) == 14, p
     finally:
         urllib.request.urlopen, urllib.request.OpenerDirector.open, socket.socket.connect = saved
 
