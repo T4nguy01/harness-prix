@@ -92,7 +92,28 @@ def test_mode_deals():
         assert after[0] == prix and after[1]["seen"] == [offre["link"]], after
 
 
+def test_verrou_des_alertes():
+    """La tâche planifiée attend le verrou des alertes tenu par la page avant de lire et d'écrire watches.json."""
+    with tempfile.TemporaryDirectory() as d:
+        state = Path(d)
+        (state / "deals.json").write_text(json.dumps({"tried": time.time(), "fetched": time.time(), "deals": []}))
+        (state / "watches.json").write_text("[]")
+        lock = os.open(state / ".watches.lock", os.O_WRONLY | os.O_CREAT, 0o600)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        p = subprocess.Popen([sys.executable, "-I", str(HERE / "check.py"), "--deals"],
+                             env=dict(os.environ, PRIX_STATE=d), stdout=subprocess.PIPE, text=True)
+        try:
+            p.wait(timeout=2)
+            raise AssertionError("check.py n'a pas attendu le verrou")
+        except subprocess.TimeoutExpired:
+            pass
+        os.close(lock)
+        p.communicate(timeout=60)
+        assert p.returncode == 0
+
+
 if __name__ == "__main__":
+    test_verrou_des_alertes()
     test_sans_option_aucune_boutique()
     test_alerte_non_envoyee_et_pause()
     test_mode_deals()

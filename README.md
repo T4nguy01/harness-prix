@@ -28,9 +28,9 @@ Only the Dealabs public feed (`/rss/tous`): requests at least 29 minutes apart, 
 
 ## Shop buttons
 
-A shop is listed when neither its robots.txt nor its terms forbid its search page (checked on 28/12/2026): Amazon and Alternate.
+Amazon, Fnac, Darty, Cdiscount, Rue du Commerce, Back Market, Boulanger, Carrefour, Auchan, E.Leclerc, LDLC, eBay, Cultura, Ubaldi and Alternate. A button only opens a link in your browser, in a new tab; the server never calls these addresses.
 
-Left out: LDLC, Materiel.net, TopAchat, Grosbill, Cdiscount, Boulanger, E.Leclerc and others (robots.txt forbids the search page); Darty, Fnac and others (robots.txt or terms could not be read).
+Checked in a browser on 28/12/2026 with one word: Rue du Commerce, Back Market, Carrefour, Auchan, E.Leclerc, LDLC, eBay, Alternate. Not confirmed (the page did not show results to an automated browser, format taken from public sources): Amazon, Fnac, Darty, Cdiscount, Boulanger, Cultura, Ubaldi.
 
 ## Limits
 
@@ -58,7 +58,7 @@ Create it on the Harness scheduled jobs page as a shell command (or in the serve
 */30 * * * * /usr/bin/python3 <path>/check.py --deals
 ```
 
-It reads the Dealabs feed and posts keyword alerts, written in French. Two runs never work at the same time. `--deals --dry` lists what would be done, with no request and no write. Without `--deals`, `check.py` reads nothing and only prints that price tracking is disabled: an older 6 hour task can be removed.
+It reads the Dealabs feed and posts keyword alerts, written in French. Two runs never work at the same time. `--deals --dry` lists what would be done, with no request and no write. Without `--deals`, `check.py` reads nothing and only prints that price tracking is disabled.
 
 ## Files
 
@@ -88,7 +88,7 @@ Une page Harness avec les bons plans du moment et un bouton de recherche par bou
 
 **Ce que lit le serveur.** Uniquement le flux public de Dealabs, avec des requêtes espacées d'au moins 29 minutes. Aucune boutique n'est jamais lue par le serveur.
 
-**Boutons.** Une boutique est proposée quand ni son robots.txt ni ses conditions n'interdisent sa page de recherche (vérifié le 28/12/2026) : Amazon et Alternate. Écartées : LDLC, Materiel.net, TopAchat, Grosbill, Cdiscount, Boulanger, E.Leclerc et d'autres (robots.txt interdit la recherche) ; Darty, Fnac et d'autres (robots.txt ou conditions illisibles).
+**Boutons.** Amazon, Fnac, Darty, Cdiscount, Rue du Commerce, Back Market, Boulanger, Carrefour, Auchan, E.Leclerc, LDLC, eBay, Cultura, Ubaldi et Alternate. Un bouton ouvre seulement un lien dans votre navigateur, dans un nouvel onglet ; le serveur n'appelle jamais ces adresses. Vérifiées dans un navigateur le 28/12/2026 avec un seul mot : Rue du Commerce, Back Market, Carrefour, Auchan, E.Leclerc, LDLC, eBay, Alternate. Non confirmées (la page n'a pas montré de résultats à un navigateur automatisé, format tiré de sources publiques) : Amazon, Fnac, Darty, Cdiscount, Boulanger, Cultura, Ubaldi.
 
 **Limites.** Le flux ne donne ni ancien prix ni remise. Il ne contient que les 30 dernières offres, soit environ 1 heure 30 le 28/12/2026 : une offre peut échapper. L'historique commence avec cette version et garde 2000 prix au maximum. Le suivi de prix est désactivé ; les anciens suivis sont affichés « indisponible » et peuvent être supprimés.
 

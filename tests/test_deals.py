@@ -104,5 +104,52 @@ def test_fiche_produit():
         assert w["error"] == "price_unavailable", w
 
 
+def test_aucune_boutique_appelee():
+    """Chercher un produit construit les liens sans appeler une seule adresse (urlopen et connexions interdits)."""
+    import socket
+    import urllib.request
+    import api
+
+    def interdit(*a, **k):
+        raise AssertionError(f"appel réseau : {a}")
+
+    saved = urllib.request.urlopen, urllib.request.OpenerDirector.open, socket.socket.connect
+    urllib.request.urlopen = urllib.request.OpenerDirector.open = socket.socket.connect = interdit
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "deals.json").write_text(json.dumps({"tried": time.time(), "fetched": time.time(), "deals": []}))
+            p = api.handle({"state_dir": d}, "GET", "product", {"q": "casque"}, None)
+            assert len(p["shops"]) == 15, p
+    finally:
+        urllib.request.urlopen, urllib.request.OpenerDirector.open, socket.socket.connect = saved
+
+
+def test_alertes_concurrentes():
+    """Deux écritures en même temps gardent les deux alertes (lecture ralentie pour forcer le chevauchement)."""
+    import threading
+    import api
+    original = api._pc.load_watches
+
+    def lent(*a, **k):
+        ws = original(*a, **k)
+        time.sleep(0.2)
+        return ws
+
+    api._pc.load_watches = lent
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            fils = [threading.Thread(target=api.handle, args=({"state_dir": d}, "POST", "watches", {},
+                                                             {"query": q, "threshold": 10})) for q in ("casque", "clavier")]
+            for x in fils:
+                x.start()
+            for x in fils:
+                x.join()
+            ws = json.loads((Path(d) / "watches.json").read_text())
+            assert sorted(w["query"] for w in ws) == ["casque", "clavier"], ws
+            assert not list(Path(d).glob("*.tmp"))
+    finally:
+        api._pc.load_watches = original
+
+
 if __name__ == "__main__":
-    test_parse(); test_un_appel_par_30_minutes(); test_alertes_dedoublonnees(); test_fiche_produit(); print("ok")
+    test_aucune_boutique_appelee(); test_alertes_concurrentes(); test_parse(); test_un_appel_par_30_minutes(); test_alertes_dedoublonnees(); test_fiche_produit(); print("ok")

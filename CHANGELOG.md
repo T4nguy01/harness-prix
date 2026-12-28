@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 (28/12/2026)
+
+- Un bouton de recherche par boutique : Amazon, Fnac, Darty, Cdiscount, Rue du Commerce, Back Market, Boulanger, Carrefour, Auchan, E.Leclerc, LDLC, eBay, Cultura, Ubaldi et Alternate. Le serveur n'appelle aucune de ces adresses : le bouton ouvre le lien dans votre navigateur.
+- Alertes : écriture de `watches.json` sous verrou et de façon atomique ; une alerte n'est plus perdue quand la page et la tâche planifiée écrivent en même temps.
+- Recherche : « switch 2 » trouve « Switch2 », sans trouver « Switch 20 ».
+- Ouvrir une alerte remet les filtres à zéro.
+- Sur mobile (600 pixels de large ou moins), les filtres sont repliés derrière un bouton « Filtres ».
+- Documentation : seule la tâche planifiée de 30 minutes est décrite.
+
 ## 0.4.0 (28/12/2026)
 
 - Retrait de la lecture des boutiques : plus aucune recherche automatique, ni chez LDLC (son robots.txt interdit /recherche/) ni ailleurs. Le serveur ne lit plus que le flux public de Dealabs.

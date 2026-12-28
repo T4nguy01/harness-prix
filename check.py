@@ -8,7 +8,7 @@ import fcntl, hashlib, os, subprocess, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from prix_common import clean, load_watches, matching_deals, safe_url, write_private  # noqa: E402
+from prix_common import clean, load_watches, matching_deals, safe_url, watches_lock, write_private  # noqa: E402
 from deals import MAX_AGE, fetch_deals  # noqa: E402
 
 STATE = Path(os.environ.get("PRIX_STATE", "/var/lib/claude-maxxing/extensions/prix"))
@@ -72,7 +72,12 @@ def check_deals(w, feed, seen):
 
 def main():
     f = STATE / "watches.json"
-    watches = [w for w in load_watches(f, move=not DRY) if w.get("kind") == "deal"]
+    if DRY:
+        watches = load_watches(f, move=False)
+    else:
+        with watches_lock(f):
+            watches = load_watches(f)
+    watches = [w for w in watches if w.get("kind") == "deal"]
     feed = None
     if DRY:
         print("à collecter: flux Dealabs")
@@ -93,7 +98,8 @@ def main():
             check_deals(w, feed["deals"], seen)
     if not DRY and watches:
         # relit le fichier : garde les alertes ajoutées, modifiées, mises en pause ou supprimées pendant la vérification
-        write_private(f, merge(load_watches(f), {x.get("id"): x for x in watches}, before))
+        with watches_lock(f):
+            write_private(f, merge(load_watches(f), {x.get("id"): x for x in watches}, before))
 
 
 if "--deals" not in sys.argv:  # ancien suivi de prix : rien à lire, rien à écrire

@@ -38,6 +38,11 @@ def _watch(w):
 def _watches(d, method, body):
     """Alertes par mot-clé (kind=deal). Les anciens suivis de prix restent listés et peuvent seulement être supprimés."""
     f = d / "watches.json"
+    with _pc.watches_lock(f):  # lire, modifier, écrire sans écriture concurrente
+        return _update_watches(f, method, body)
+
+
+def _update_watches(f, method, body):
     ws = _pc.load_watches(f)
     if method == "POST":
         bad = {"error": "bad_watch", "message": "Mot-clé et prix maximum (> 0 €) requis"}

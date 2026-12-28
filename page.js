@@ -41,6 +41,14 @@ export function mount(el, ctx) {
       .px [data-dmsg],.px [data-pan=deals]>p{margin:12px 0}
       .px [data-history] p,.px [data-history] ul{margin:0}
       .px-actions{margin-left:auto}
+      .px-shops{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:8px;margin-bottom:14px}
+      .px-shops .ui-btn{display:flex;align-items:center;justify-content:center;text-align:center}
+      .px .px-fbtn{display:none;width:100%}
+      @media (max-width:600px){
+        .px .px-fbtn{display:flex;align-items:center;justify-content:center}
+        .px [data-filters]:not([data-open]){display:none}
+        .px [data-filters]{margin-top:10px}
+      }
       .px [data-err]:empty{padding:0;border:0;margin:0}
       .px-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
@@ -60,7 +68,8 @@ export function mount(el, ctx) {
       <section id="px-pan-deals" role="tabpanel" aria-labelledby="px-tab-deals" data-pan="deals" style="margin-top:12px">
         <form class="ui-card px-box" data-dform role="search">
           <label class="ui-field" style="margin-bottom:10px"><span class="ui-label">${t("Mots-clés du titre", "Keywords in the title")}</span><input class="ui-input" name="q" maxlength="120" autocomplete="off" enterkeyhint="search"></label>
-          <div class="px-grid">
+          <button type="button" class="ui-btn ui-outline px-fbtn" data-fbtn aria-expanded="false" aria-controls="px-filters">${t("Filtres", "Filters")}</button>
+          <div class="px-grid" id="px-filters" data-filters>
             <label class="ui-field"><span class="ui-label">${t("Boutique", "Shop")}</span><select class="ui-select" name="shop"></select></label>
             <label class="ui-field"><span class="ui-label">${t("Catégorie", "Category")}</span><select class="ui-select" name="category"></select></label>
             <label class="ui-field"><span class="ui-label">${t("Prix maximum en euros", "Maximum price in euros")}</span><input class="ui-input" name="max" type="number" inputmode="decimal" min="0.01" step="0.01"></label>
@@ -106,7 +115,7 @@ export function mount(el, ctx) {
         <p class="ui-callout ui-error" data-err role="alert" style="margin:0 0 8px"></p>
         <div data-results hidden>
           <h2 class="ui-h2">${t("Recherche en boutique", "Shop search")}</h2>
-          <div class="px-row" data-shops style="margin-bottom:14px"></div>
+          <div class="px-shops" data-shops></div>
           <h2 class="ui-h2">${t("Offres Dealabs correspondantes", "Matching Dealabs deals")}</h2>
           <p class="ui-small ui-muted" data-pdmsg></p>
           <div class="px-cards" data-pdlist></div>
@@ -231,7 +240,7 @@ export function mount(el, ctx) {
     };
     const head = mk("div", "px-row");
     const deal = w.kind === "deal";
-    const name = deal ? button("ui-ghost", w.query, () => { dform.q.value = w.query; showTab("deals"); dform.scrollIntoView({ block: "nearest" }); }) : mk("b", null, w.query);
+    const name = deal ? button("ui-ghost", w.query, () => { dform.reset(); dform.q.value = w.query; showTab("deals"); dform.scrollIntoView({ block: "nearest" }); }) : mk("b", null, w.query);
     name.style.cssText = "flex:1 1 160px;justify-content:flex-start;text-align:left";
     if (deal) { name.dataset.key = "wq:" + w.id; name.setAttribute("aria-label", t("Voir les bons plans : ", "See deals: ") + w.query); }
     const del = button("ui-outline", t("Supprimer", "Delete"), () => {
@@ -298,6 +307,9 @@ export function mount(el, ctx) {
     });
   });
   dform.addEventListener("change", loadDeals);
+  $("[data-fbtn]").addEventListener("click", (e) => {
+    e.currentTarget.setAttribute("aria-expanded", String($("[data-filters]").toggleAttribute("data-open")));
+  });
   dform.q.addEventListener("input", () => { clearTimeout(typing); typing = setTimeout(loadDeals, 300); });
   dform.addEventListener("submit", (e) => { e.preventDefault(); loadDeals(); });
   aform.addEventListener("submit", async (e) => {
