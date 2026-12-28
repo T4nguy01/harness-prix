@@ -1,12 +1,26 @@
 # Changelog
 
+## 0.4.0 (28/12/2026)
+
+- Retrait de la lecture des boutiques : plus aucune recherche automatique, ni chez LDLC (son robots.txt interdit /recherche/) ni ailleurs. Le serveur ne lit plus que le flux public de Dealabs.
+- Retrait d'eBay.
+- Retrait de Rakuten France de la liste (fermeture annoncée au 30/09/2026).
+- Ajout des boutons de recherche par boutique (Amazon, Alternate). Recherche dans chaque boutique : le bouton ouvre la recherche dans votre navigateur ; aucun prix n'est lu automatiquement.
+- Suivi de prix désactivé : les anciens suivis sont affichés « indisponible » et peuvent être supprimés. `check.py` sans option ne fait plus rien ; les alertes par mot-clé passent par `check.py --deals`.
+- Bons plans : champ de mots-clés, filtre par ancienneté, tri par prix croissant ou décroissant.
+- Fiche produit : prix enregistrés des bons plans Dealabs seulement, avec lien d'origine.
+- Sécurité : liens, images et redirections du flux limités à dealabs.com ; tout flux contenant DOCTYPE ou ENTITY est refusé.
+- Alertes : apostrophe typographique reconnue ; la page dit que la tâche planifiée est nécessaire.
+- Affichage : onglets centrés, boutons d'alerte groupés, espacement des messages et erreur de la fiche produit encadrée.
+- Nouvelle bannière et nouvelles captures, faites avec des données fictives.
+
+No shop is read any more: search in each shop, the button opens the search in your browser; no price is read automatically.
+
 ## 0.3.0 (2026-12-28)
 
-- Nouvel onglet « Bons plans » : flux RSS public de Dealabs (photo, titre, prix, boutique, date, lien), tri par date ou par prix, filtres par boutique, catégorie et prix maximum. Le flux est lu au plus une fois toutes les 30 minutes. Il ne donne ni ancien prix ni remise.
-- Alertes par mot-clé avec prix maximum, une seule fois par offre.
-- Onglet « Comparer » : tableau des offres, historique des relevés de l'addon avec courbe, plus bas relevé et date du premier relevé.
-- Recherche : LDLC est désormais la seule source active. Retirées : Rue du Commerce (robots.txt interdit /recherche/), Cdiscount et Boulanger (accès bloqué), E.Leclerc (non retenu par défaut), Bing Shopping et Google Shopping (moteurs de recherche). Leur code reste présent.
-- Les suivis existants restent des suivis de prix.
+- Nouvel onglet « Bons plans » : flux public de Dealabs (photo, titre, prix, boutique, date, lien), tri par date ou par prix, filtres par boutique, catégorie et prix maximum. Le flux est lu au plus une fois toutes les 30 minutes. Il ne donne ni ancien prix ni remise.
+- Alertes par mot-clé avec prix maximum, une seule fois par offre, avec `check.py --deals` toutes les 30 minutes.
+- Fiche produit : les offres Dealabs dont le titre contient tous les mots cherchés sont affichées avec leur source.
 
 ## 0.2.0 (2026-12-28)
 

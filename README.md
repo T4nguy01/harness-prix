@@ -1,71 +1,68 @@
 # Best price for Harness Maxxing
 
-A Harness page with two tabs: current French deals, and a product sheet with the price recorded over time. No votes, no comments, no account.
+![Meilleur prix : bons plans Dealabs et recherche dans les boutiques](assets/banner.png)
+
+A Harness page with current French deals and one search button per shop. No votes, no comments, no account, no key, no cost.
 
 [Version française plus bas](#en-français).
 
+**Search in each shop: the button opens the search in your browser; no price is read automatically.**
 
 ## What it does
 
-- **Deals**: cards with picture, title, price, shop, date and link, read from the public RSS feed of [Dealabs](https://www.dealabs.com) (source shown on the page). Sort by date or price; filter by shop, category and maximum price.
+- **Deals**: cards with picture, title, price, shop, date and link, read from the public feed of [Dealabs](https://www.dealabs.com). Keyword search; filters by shop, category, maximum price and publication date; sort by newest, lowest price or highest price.
 - **Keyword alerts**: a keyword and a maximum price. A matching deal posts one notification; the same link is not announced twice.
-- **Compare**: offers ranked by total price, price tracking with a threshold, and a chart of the recorded prices with the lowest one and the date of the first record.
+- **Find a product**: one button per shop, the current matching Dealabs deals, and the prices recorded from Dealabs deals, each with its original link.
 
-## Sources
+![Deals page, demonstration data](assets/shot-bons-plans.png)
 
-| Source | Use | State |
-|---|---|---|
-| Dealabs RSS feed (`/rss/tous`) | Deals | Active, at most one request every 30 minutes, 1 MB limit, https links and images only |
-| LDLC | Product search | Active |
-| Rue du Commerce | Product search | Off: robots.txt forbids `/recherche/` |
-| Cdiscount | Product search | Off: access blocked (robots.txt answers 403) |
-| Boulanger | Product search | Off: access blocked (error 400) |
-| E.Leclerc | Product search | Off: not selected by default, irregular results, no robots.txt |
-| Bing Shopping | Product search | Off: search engine, automated requests not used |
-| Google Shopping | Product search | Off: search engine, automated requests not used |
+![Product sheet, demonstration data](assets/shot-fiche.png)
 
-The code of the inactive sources is kept in `worker.py`. To turn one on again, on your own responsibility, move its line from `EXCLUDED` to `SOURCES` in `prix_common.py`, keeping only the name.
+<img src="assets/shot-mobile.png" width="390" alt="Mobile view, demonstration data">
+
+Screenshots use made-up products and shops. The interface is in French or English.
+
+## What the server reads
+
+Only the Dealabs public feed (`/rss/tous`): requests at least 29 minutes apart, 1 MB limit, https links and images on dealabs.com only. No shop is ever read by the server.
+
+## Shop buttons
+
+A shop is listed when neither its robots.txt nor its terms forbid its search page (checked on 28/12/2026): Amazon and Alternate.
+
+Left out: LDLC, Materiel.net, TopAchat, Grosbill, Cdiscount, Boulanger, E.Leclerc and others (robots.txt forbids the search page); Darty, Fnac and others (robots.txt or terms could not be read).
 
 ## Limits
 
-- **The feed gives no former price and no discount percentage**, so none is shown.
-- The feed only holds the 30 latest deals. On 28/12/2026 they covered about 1.5 hours. With a check every six hours, most deals are never seen by keyword alerts. A shorter schedule sees more of them, but also sends more shop requests for price watches.
-- The history holds only what the addon recorded itself (the last 20 searches and the last 60 totals of each watch). Follow a product to build a history. Older records may come from sources that are now off.
-- With LDLC alone, the comparison covers one shop.
-- Shipping of LDLC offers is unknown and is never counted as free.
-- A shop can change its pages and return no offer. The addon does not bypass anti-bot protection and does not use a stealth browser.
+- The feed gives no former price and no discount.
+- The feed only holds the 30 latest deals. On 28/12/2026 they covered about 1.5 hours, hence the 30 minute schedule. A deal can still be missed.
+- The price history starts with this version and only holds what the addon saw in the feed (2000 entries at most).
+- Price tracking is disabled. Older price watches are shown as unavailable and can be deleted.
 
 ## Install
 
-Run these commands on the server. `$HOME/maxxing` is the default Harness workspace; use the `extensions` folder of your own instance if it differs.
+Run these commands on the server. `$HOME/maxxing` is the default Harness workspace.
 
 ```
 git clone https://github.com/T4nguy01/harness-prix "$HOME/repos/harness-prix"
 ln -s "$HOME/repos/harness-prix" "$HOME/maxxing/extensions/prix"
-"$(scrapling-python -c 'import sys; print(sys.executable)')" -m pip install "scrapling[fetchers]>=0.5.4"
 ```
 
-Then reload extensions in Harness. The page is named "Best price" (English) or "Meilleur prix" (French).
-
-- The minimum tested Scrapling version is 0.5.4.
-- `PRIX_PYTHON` (optional): path of a Python interpreter that has Scrapling, used instead of `scrapling-python`. Set it for both the Harness server and the scheduled task.
-- `PRIX_STATE` (optional): state folder read by `check.py`. It must be the same folder as the one the page uses.
+Then reload extensions in Harness and create the [scheduled task](#scheduled-task): without it, no alert is ever sent. Python standard library only. `PRIX_STATE` (optional): state folder read by `check.py`; it must be the folder the page uses.
 
 ## Scheduled task
 
-Price watches and keyword alerts are checked by `check.py`:
+Create it on the Harness scheduled jobs page as a shell command (or in the server crontab), replacing `<path>` with the clone folder:
 
 ```
-25 */6 * * * /usr/bin/python3 <path>/check.py
+*/30 * * * * /usr/bin/python3 <path>/check.py --deals
 ```
 
-Replace `<path>` with the full path of the extension folder. `check.py --dry` lists what would be checked; it sends no request, writes nothing and posts no alert.
-
-A price watch alerts again when the total falls at least 5 % below the last alert, or after it went back above the threshold. Paused watches are skipped. Alerts are written in French.
+It reads the Dealabs feed and posts keyword alerts, written in French. Two runs never work at the same time. `--deals --dry` lists what would be done, with no request and no write. Without `--deals`, `check.py` reads nothing and only prints that price tracking is disabled: an older 6 hour task can be removed.
 
 ## Files
 
-Private files (mode 0600) in `/var/lib/claude-maxxing/extensions/prix/`: `settings.json`, `watches.json`, `history.json`, `search-<id>.json`, `deals.json`.
+Private files (mode 0600) in `/var/lib/claude-maxxing/extensions/prix/`: `watches.json`, `deals.json`, `deals-history.json`.
 
 ## Tests
 
@@ -81,47 +78,30 @@ The tests make no network request.
 
 ## En français
 
-Une page Harness à deux onglets : « Bons plans » et « Comparer ». Pas de votes, pas de commentaires, pas de compte. Les captures ci-dessus montrent la version 0.2.0.
+Une page Harness avec les bons plans du moment et un bouton de recherche par boutique. Pas de votes, pas de commentaires, pas de compte, pas de clé, aucun coût.
 
-**Bons plans.** Cartes avec photo, titre, prix, boutique, date et lien, issues du flux RSS public de [Dealabs](https://www.dealabs.com) (source indiquée sur la page). Tri par date ou par prix, filtres par boutique, catégorie et prix maximum. Alerte par mot-clé avec prix maximum, une seule fois par offre.
+**Recherche dans chaque boutique : le bouton ouvre la recherche dans votre navigateur ; aucun prix n'est lu automatiquement.**
 
-**Comparer.** Offres classées par prix total, suivi de prix avec seuil, courbe des relevés de l'addon, plus bas relevé et date du premier relevé.
+**Bons plans.** Cartes avec photo, titre, prix, boutique, date et lien, issues du flux public de [Dealabs](https://www.dealabs.com). Recherche par mots-clés ; filtres par boutique, catégorie, prix maximum et date de publication ; tri par date, prix croissant ou prix décroissant. Alerte par mot-clé avec prix maximum, une seule fois par offre.
 
-| Source | Usage | État |
-|---|---|---|
-| Flux RSS Dealabs | Bons plans | Active, une requête au plus toutes les 30 minutes, réponse limitée à 1 Mo, liens et images en https seulement |
-| LDLC | Recherche de produit | Active |
-| Rue du Commerce | Recherche de produit | Retirée : robots.txt interdit `/recherche/` |
-| Cdiscount | Recherche de produit | Retirée : accès bloqué (robots.txt répond 403) |
-| Boulanger | Recherche de produit | Retirée : accès bloqué (erreur 400) |
-| E.Leclerc | Recherche de produit | Retirée : non retenue par défaut, résultats irréguliers, pas de robots.txt |
-| Bing Shopping | Recherche de produit | Retirée : moteur de recherche, requêtes automatisées non retenues |
-| Google Shopping | Recherche de produit | Retirée : moteur de recherche, requêtes automatisées non retenues |
+**Chercher un produit.** Un bouton par boutique, les offres Dealabs correspondantes et les prix enregistrés des bons plans Dealabs, chacun avec son lien d'origine.
 
-Le code des sources retirées reste dans `worker.py`. Pour en réactiver une, sous votre responsabilité, déplacez sa ligne de `EXCLUDED` vers `SOURCES` dans `prix_common.py`, en ne gardant que le nom.
+**Ce que lit le serveur.** Uniquement le flux public de Dealabs, avec des requêtes espacées d'au moins 29 minutes. Aucune boutique n'est jamais lue par le serveur.
 
-**Limites.**
+**Boutons.** Une boutique est proposée quand ni son robots.txt ni ses conditions n'interdisent sa page de recherche (vérifié le 28/12/2026) : Amazon et Alternate. Écartées : LDLC, Materiel.net, TopAchat, Grosbill, Cdiscount, Boulanger, E.Leclerc et d'autres (robots.txt interdit la recherche) ; Darty, Fnac et d'autres (robots.txt ou conditions illisibles).
 
-- **Le flux ne donne ni ancien prix ni pourcentage de remise** : aucun n'est affiché.
-- Le flux ne contient que les 30 dernières offres, soit environ 1 heure 30 le 28/12/2026. Avec une vérification toutes les six heures, la plupart des offres échappent aux alertes. Une tâche plus fréquente en voit davantage, mais envoie aussi plus de requêtes aux boutiques pour les suivis de prix.
-- L'historique ne contient que les relevés de l'addon (les 20 dernières recherches et les 60 derniers totaux de chaque suivi). Des relevés anciens peuvent venir de sources désormais retirées.
-- Avec LDLC seul, la comparaison porte sur une seule boutique. Le port de ses offres est inconnu et n'est jamais compté comme gratuit.
+**Limites.** Le flux ne donne ni ancien prix ni remise. Il ne contient que les 30 dernières offres, soit environ 1 heure 30 le 28/12/2026 : une offre peut échapper. L'historique commence avec cette version et garde 2000 prix au maximum. Le suivi de prix est désactivé ; les anciens suivis sont affichés « indisponible » et peuvent être supprimés.
 
 **Installation.** Sur le serveur (`$HOME/maxxing` est l'espace de travail Harness par défaut) :
 
 ```
 git clone https://github.com/T4nguy01/harness-prix "$HOME/repos/harness-prix"
 ln -s "$HOME/repos/harness-prix" "$HOME/maxxing/extensions/prix"
-"$(scrapling-python -c 'import sys; print(sys.executable)')" -m pip install "scrapling[fetchers]>=0.5.4"
 ```
 
-Rechargez ensuite les extensions dans Harness. Variables facultatives : `PRIX_PYTHON` (interpréteur Python disposant de Scrapling) et `PRIX_STATE` (dossier d'état lu par `check.py`).
+Rechargez ensuite les extensions dans Harness et créez la tâche planifiée ci-dessous : sans elle, aucune alerte n'est envoyée.
 
-**Tâche planifiée.** Remplacez `<chemin>` par le chemin complet du dossier de l'extension. La commande `check.py --dry` liste ce qui serait vérifié, sans requête, sans écriture et sans alerte.
-
-```
-25 */6 * * * /usr/bin/python3 <chemin>/check.py
-```
+**Tâche planifiée.** `*/30 * * * * /usr/bin/python3 <chemin>/check.py --deals` lit le flux et envoie les alertes par mot-clé. Sans `--deals`, `check.py` ne lit rien et indique seulement que le suivi de prix est désactivé.
 
 ## License
 
